@@ -1,0 +1,13 @@
+{
+  "name": "부자되기",
+  "short_name": "부자되기",
+  "description": "월급이 매달 어떻게 쓰이는지 그래프와 수치로 보는 자산 관리 앱",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0e15",
+  "theme_color": "#0a0e15",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
