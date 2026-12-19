@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.0.5';
+const APP_VERSION = '1.0.6';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -16,12 +16,13 @@ const defaults = () => ({
     { id: 'leisure', name: '여가·쇼핑', type: 'expense', color: '#f472b6' },
     { id: 'etc', name: '기타', type: 'expense', color: '#60a5fa' },
   ],
+  accounts: [], // {id,bank,name,kind,balance,rate,monthly,maturity,memo,color,hist:{'YYYY-MM':잔액}}
   months: {}, // 'YYYY-MM': { salary, other, amounts:{catId:number} }
 });
 let S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch { return defaults(); } })();
 const THEME_DEF = { mode: 'dark', acc: '#22d3ee', acc2: '#a3e635', pad: 28 };
 const PRESETS = [['#22d3ee', '#a3e635', '시티'], ['#a78bfa', '#f472b6', '네온'], ['#fb923c', '#facc15', '선셋'], ['#34d399', '#22d3ee', '민트'], ['#60a5fa', '#a78bfa', '오션'], ['#fb7185', '#fbbf24', '로즈']];
-const fixS = () => { S.theme = Object.assign({}, THEME_DEF, S.theme || {}); };
+const fixS = () => { S.theme = Object.assign({}, THEME_DEF, S.theme || {}); if (!Array.isArray(S.accounts)) S.accounts = []; };
 fixS();
 const txtColor = () => getComputedStyle(document.documentElement).getPropertyValue('--txt').trim() || '#e8eef8';
 const onColor = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) > 150 ? '#04141a' : '#ffffff'; };
@@ -160,6 +161,63 @@ function seriesChart(labels, series, mode) {
 const CHARTS = [['bar', '막대'], ['pie', '원형'], ['line', '꺾은선'], ['stack', '누적막대'], ['area', '영역']];
 const chips = (list, cur, act) => `<div class="chips">${list.map(([k, n]) => `<button data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 const seg = (list, cur, act) => `<div class="seg">${list.map(([k, n]) => `<button data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+const KINDS = [['checking', '입출금', '#60a5fa'], ['deposit', '예금', '#34d399'], ['saving', '적금', '#22d3ee'], ['invest', '주식·투자', '#a78bfa'], ['pension', '연금', '#f59e0b'], ['cash', '현금', '#94a3b8'], ['etc', '기타', '#f472b6']];
+const kindOf = id => KINDS.find(k => k[0] === id) || KINDS[6];
+const BANKS = ['국민은행', '신한은행', '우리은행', '하나은행', 'NH농협', '카카오뱅크', '토스뱅크', '케이뱅크', 'IBK기업은행', 'SC제일은행', '새마을금고', '우체국', '미래에셋증권', '삼성증권', '키움증권', '한국투자증권', 'NH투자증권'];
+const PAL = ['#22d3ee', '#a78bfa', '#f59e0b', '#34d399', '#f472b6', '#60a5fa', '#fb7185', '#facc15', '#2dd4bf', '#c084fc'];
+const balAt = (x, ym) => { const ks = Object.keys(x.hist || {}).filter(k => k <= ym).sort(); return ks.length ? x.hist[ks[ks.length - 1]] : 0; };
+const dday = s => { if (!s) return ''; const d = Math.ceil((new Date(s + 'T00:00:00') - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5); return d > 0 ? `D-${d}` : d === 0 ? 'D-DAY' : `만기 ${-d}일 지남`; };
+U.aview = 'kind'; U.edit = null;
+
+function accForm() {
+  const x = U.edit === 'new' ? { bank: '', name: '', kind: 'saving', balance: 0, rate: '', monthly: 0, maturity: '', memo: '', color: kindOf('saving')[2] } : S.accounts.find(y => y.id === U.edit);
+  if (!x) return '';
+  const fm = n => n ? Number(n).toLocaleString('ko-KR') : '';
+  return `<div class="card"><h2>${U.edit === 'new' ? '계좌 추가' : '계좌 수정'}</h2><div class="form">
+    <div class="field"><label>은행·증권사</label><input list="banks" data-acc="bank" value="${esc(x.bank)}" placeholder="예) 카카오뱅크" style="width:190px"></div>
+    <datalist id="banks">${BANKS.map(b => `<option value="${b}">`).join('')}</datalist>
+    <div class="field"><label>상품명</label><input data-acc="name" value="${esc(x.name)}" placeholder="예) 자유적금, 월급통장" style="width:190px"></div>
+    <div class="field"><label>종류</label><select class="sel" data-acc="kind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === x.kind ? 'selected' : ''}>${k[1]}</option>`).join('')}</select></div>
+    <div class="field"><label>현재 잔액</label><input inputmode="numeric" data-money data-acc="balance" value="${fm(x.balance)}" placeholder="0"><u>원</u></div>
+    <div class="field"><label>금리(연)</label><input inputmode="decimal" data-acc="rate" value="${x.rate || ''}" placeholder="0"><u>%</u></div>
+    <div class="field"><label>월 납입액</label><input inputmode="numeric" data-money data-acc="monthly" value="${fm(x.monthly)}" placeholder="0"><u>원</u></div>
+    <div class="field"><label>만기일</label><input type="date" class="txt" data-acc="maturity" value="${x.maturity || ''}" style="width:auto;border:0"></div>
+    <div class="field"><label>메모</label><input data-acc="memo" value="${esc(x.memo || '')}" placeholder="선택" style="width:190px"></div>
+    <div class="field"><label>색상</label><input type="color" data-acc="color" value="${x.color}" style="width:44px;height:34px;padding:0"></div>
+  </div><div class="row" style="margin-top:12px"><button class="btn" data-act="saveacc">저장</button><button class="btn ghost" data-act="cancelacc">취소</button>${U.edit === 'new' ? '' : '<button class="btn danger" data-act="delacc">삭제</button>'}</div></div>`;
+}
+function viewAcct() {
+  const A = S.accounts, tot = A.reduce((s, x) => s + x.balance, 0), ym = ymOf(now);
+  const sumK = ks => A.filter(x => ks.includes(x.kind)).reduce((s, x) => s + x.balance, 0);
+  let main;
+  if (!A.length) main = '<div class="empty">아직 등록한 계좌가 없어요.<br>위의 ‘+ 계좌 추가’로 통장과 적금을 등록해 보세요.</div>';
+  else if (U.aview === 'kind') main = pieChart(KINDS.map(k => ({ name: k[1], color: k[2], value: sumK([k[0]]) })), '총 잔액', short(tot));
+  else if (U.aview === 'bank') {
+    const m = {}; A.forEach(x => m[x.bank || '기타'] = (m[x.bank || '기타'] || 0) + x.balance);
+    main = pieChart(Object.entries(m).map(([n, v], i) => ({ name: n, color: PAL[i % PAL.length], value: v })), '총 잔액', short(tot));
+  } else if (U.aview === 'acct') main = barChart(A.map(x => ({ name: (x.name || x.bank).slice(0, 6), color: x.color, value: x.balance })));
+  else {
+    const n = U.mRange || 12, list = []; for (let i = n - 1; i >= 0; i--) list.push(shiftYm(ym, -i));
+    const same = list.every(k => k.slice(0, 4) === list[0].slice(0, 4));
+    main = rangeChips(true) + seriesChart(list.map(k => same ? (+k.slice(5)) + '월' : k.slice(2).replace('-', '.')),
+      KINDS.map(k => ({ name: k[1], color: k[2], values: list.map(m => A.filter(x => x.kind === k[0]).reduce((s, x) => s + balAt(x, m), 0)) })).filter(s => s.values.some(v => v)), 'stack');
+  }
+  const list = [...A].sort((p, q) => q.balance - p.balance).map(x => {
+    const k = kindOf(x.kind), bits = [x.rate ? `연 ${x.rate}%` : '', x.monthly ? `월 ${won(x.monthly)}` : '', x.maturity ? `만기 ${x.maturity} (${dday(x.maturity)})` : '', x.memo].filter(Boolean).join(' · ');
+    return `<div class="acc" data-act="edit" data-v="${x.id}"><i style="background:${x.color}"></i><div class="ai"><b>${esc(x.bank || '-')} <span style="font-weight:500">${esc(x.name)}</span></b><small>${k[1]}${bits ? ' · ' + esc(bits) : ''}</small></div><div class="num ab">${won(x.balance)}<small>${pctS(pct(x.balance, tot))}</small></div></div>`;
+  }).join('');
+  return `
+  <div class="hero">${SKY}<h1>내 계좌 총 잔액</h1><div class="big num">${won(tot)}</div><p>계좌 ${A.length}개 · 월 납입 합계 ${won(A.reduce((s, x) => s + (x.monthly || 0), 0))}</p></div>
+  <div class="kpis">
+    <div class="kpi"><small>입출금·현금</small><b class="num">${won(sumK(['checking', 'cash']))}</b><em>${pctS(pct(sumK(['checking', 'cash']), tot))}</em></div>
+    <div class="kpi"><small>예금·적금</small><b class="num">${won(sumK(['deposit', 'saving']))}</b><em>${pctS(pct(sumK(['deposit', 'saving']), tot))}</em></div>
+    <div class="kpi"><small>주식·투자</small><b class="num">${won(sumK(['invest']))}</b><em>${pctS(pct(sumK(['invest']), tot))}</em></div>
+    <div class="kpi"><small>연금·기타</small><b class="num">${won(sumK(['pension', 'etc']))}</b><em>${pctS(pct(sumK(['pension', 'etc']), tot))}</em></div>
+  </div>
+  ${U.edit ? accForm() : '<div class="row" style="margin-bottom:14px"><button class="btn" data-act="newacc">+ 계좌 추가</button></div>'}
+  <div class="card"><h2>계좌 그래프</h2>${chips([['kind', '종류별'], ['bank', '은행별'], ['acct', '계좌별'], ['trend', '추이']], U.aview, 'aview')}<div class="chart">${main}</div></div>
+  <div class="card"><h2>내 계좌 목록 · 눌러서 수정</h2>${list || '<div class="empty">계좌가 없어요.</div>'}</div>`;
+}
 const RANGES = { month: [[3, '3개월'], [6, '6개월'], [12, '12개월'], [24, '24개월'], [0, '전체']], year: [[3, '3년'], [5, '5년'], [10, '10년'], [0, '전체']] };
 const rangeChips = isM => `<div class="chips" style="margin-bottom:0"><span style="align-self:center;font-size:12px;color:var(--mut);padding-right:4px">기간</span>${RANGES[isM ? 'month' : 'year'].map(([k, n]) => `<button data-act="range" data-v="${k}" class="${(isM ? U.mRange : U.yRange) === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 const SKY = `<svg class="sky" viewBox="0 0 300 120" preserveAspectRatio="xMaxYMax slice"><g fill="currentColor"><rect x="10" y="60" width="26" height="60"/><rect x="42" y="30" width="30" height="90"/><rect x="78" y="70" width="22" height="50"/><rect x="108" y="10" width="34" height="110"/><rect x="148" y="50" width="28" height="70"/><rect x="182" y="36" width="24" height="84"/><rect x="212" y="64" width="34" height="56"/><rect x="252" y="20" width="30" height="100"/></g></svg>`;
@@ -311,7 +369,7 @@ function viewSettings() {
     <input type="file" id="file" accept="application/json" hidden></div>`;
 }
 
-const VIEWS = { dash: viewDash, input: viewInput, assets: viewAssets, settings: viewSettings };
+const VIEWS = { acct: viewAcct, dash: viewDash, input: viewInput, assets: viewAssets, settings: viewSettings };
 function render() {
   $('#main').innerHTML = VIEWS[U.view]();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === U.view));
@@ -391,7 +449,19 @@ document.addEventListener('click', e => {
     case 'instep': U.inYm = shiftYm(U.inYm, +v); break;
     case 'tmode': S.theme.mode = v; save(); applyTheme(); break;
     case 'preset': S.theme.acc = PRESETS[v][0]; S.theme.acc2 = PRESETS[v][1]; save(); applyTheme(); break;
-    case 'range': if (U.view === 'assets' ? U.aGran === 'month' : U.period === 'month') U.mRange = +v; else U.yRange = +v; break;
+    case 'range': if (U.view === 'acct') U.mRange = +v; else if (U.view === 'assets' ? U.aGran === 'month' : U.period === 'month') U.mRange = +v; else U.yRange = +v; break;
+    case 'aview': U.aview = v; break;
+    case 'newacc': U.edit = 'new'; break;
+    case 'edit': U.edit = v; break;
+    case 'cancelacc': U.edit = null; break;
+    case 'delacc': if (!confirm('이 계좌를 삭제할까요?')) return; S.accounts = S.accounts.filter(y => y.id !== U.edit); U.edit = null; save(); break;
+    case 'saveacc': {
+      const g = f => $('[data-acc="' + f + '"]').value, bal = num(g('balance'));
+      if (!g('bank').trim() && !g('name').trim()) return toast('은행이나 상품명을 입력해 주세요');
+      const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, rate: parseFloat(g('rate')) || 0, monthly: num(g('monthly')), maturity: g('maturity'), memo: g('memo').trim(), color: g('color') };
+      let ac; if (U.edit === 'new') { ac = { id: 'a' + Date.now(), hist: {}, ...o }; S.accounts.push(ac); } else { ac = S.accounts.find(y => y.id === U.edit); Object.assign(ac, o); }
+      ac.hist = ac.hist || {}; ac.hist[ymOf(now)] = bal; U.edit = null; save(); toast('저장했어요'); break;
+    }
     case 'agran': U.aGran = v; break;
     case 'achart': U.aChart = v; break;
     case 'copyprev': { const p = S.months[shiftYm(U.inYm, -1)]; if (!p) return toast('전월 데이터가 없어요'); S.months[U.inYm] = JSON.parse(JSON.stringify(p)); save(); toast('전월 값을 복사했어요'); break; }
@@ -405,8 +475,10 @@ document.addEventListener('click', e => {
     case 'reset': if (confirm('모든 데이터를 삭제합니다. 계속할까요?')) { S = defaults(); fixS(); save(); applyTheme(); toast('초기화했어요'); } else return; break;
   }
   render();
+  if (act === 'newacc' || act === 'edit') scrollTo(0, 0);
 });
 document.addEventListener('input', e => {
+  if (e.target.dataset.money !== undefined) { const n = num(e.target.value); if (e.target.value && e.target.value !== '-') e.target.value = n.toLocaleString('ko-KR'); return; }
   const th = e.target.dataset.theme;
   if (th === 'pad') { S.theme.pad = +e.target.value; $('#padv').textContent = e.target.value + 'px'; applyTheme(); return; }
   if (th) { S.theme[th] = e.target.value; applyTheme(); return; }
@@ -418,7 +490,8 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.theme) { save(); render(); }
+  if (t.dataset.acc === 'kind') { const c = $('[data-acc="color"]'); if (c) c.value = kindOf(t.value)[2]; }
+  else if (t.dataset.theme) { save(); render(); }
   else if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
   else if (t.dataset.cat !== undefined) { S.categories[t.dataset.cat][t.dataset.f] = t.value || '항목'; save(); toast('저장됨'); }
   else if (t.id === 'file' && t.files[0]) {

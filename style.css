@@ -1,9 +1,10 @@
-:root[data-theme=light]{--bg:#eef2f8;--panel:#ffffff;--panel2:#e8eef7;--line:#d5deec;--txt:#0f172a;--mut:#58688a;--bad:#e11d48}
+:root[data-theme=light]{color-scheme:light;--bg:#eef2f8;--panel:#ffffff;--panel2:#e8eef7;--line:#d5deec;--txt:#0f172a;--mut:#58688a;--bad:#e11d48}
 :root{
   --bg:#0a0e15;--panel:#111826;--panel2:#162032;--line:#1f2b40;--txt:#e8eef8;--mut:#8493ad;
   --acc:#22d3ee;--acc2:#a3e635;--on-acc:#04222a;--bad:#fb7185;--r:16px;
   --top:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px),var(--sat-extra,0px));
   --bot:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px));
+  color-scheme:dark;
   font-family:Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Segoe UI",system-ui,sans-serif;
 }
 *{box-sizing:border-box;margin:0}
@@ -16,7 +17,7 @@ button{cursor:pointer;background:none;border:0}
 .app{display:flex;min-height:100vh}
 .nav{position:fixed;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);bottom:0;left:0;right:0;display:flex;justify-content:space-around;padding:6px 6px calc(6px + var(--bot))}
 .nav .brand{display:none}
-.nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 14px;border-radius:12px;color:var(--mut);font-size:11px}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 10px;border-radius:12px;color:var(--mut);font-size:11px}
 .nav button i{font-style:normal;font-size:18px}
 .nav button.on{color:var(--acc)}
 main{flex:1;min-width:0;padding:calc(18px + var(--top)) 16px 96px;max-width:1100px;margin:0 auto;width:100%}
@@ -110,3 +111,12 @@ input[type=month]{color-scheme:dark}
 .colors input[type=color]{width:38px;height:32px;border:0;background:none;padding:0}
 .rng{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:13px;color:var(--mut)}
 .rng input{flex:1;accent-color:var(--acc)}
+
+.acc{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.acc:last-child{border-bottom:0}
+.acc>i{width:6px;align-self:stretch;border-radius:4px;flex:none}
+.acc .ai{flex:1;min-width:0}
+.acc .ai b{display:block;font-size:14px}
+.acc .ai small{display:block;color:var(--mut);font-size:12px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc .ab{text-align:right;font-weight:700;font-size:14px}
+.acc .ab small{display:block;color:var(--mut);font-weight:400;font-size:11px;margin-top:3px}
