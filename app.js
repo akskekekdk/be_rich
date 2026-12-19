@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.0.4';
+const APP_VERSION = '1.0.5';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -330,6 +330,23 @@ function waitWorker(reg) {
     w.addEventListener('statechange', () => { if (w.state === 'installed') res(reg.waiting || w); if (w.state === 'redundant') res(null); });
   });
 }
+let apkPlugin;
+async function nativeInstall(v, btn, msg) {
+  const C = window.Capacitor;
+  apkPlugin = apkPlugin || (C && C.registerPlugin ? C.registerPlugin('ApkInstaller') : C && C.Plugins && C.Plugins.ApkInstaller);
+  btn.disabled = true; btn.textContent = '다운로드 중…'; msg.textContent = `새 버전 v${v}을 내려받는 중이에요…`;
+  let h;
+  try {
+    h = await apkPlugin.addListener('progress', e => { btn.textContent = e.percent + '%'; msg.textContent = `새 버전 v${v} 다운로드 중… ${e.percent}%`; });
+    await apkPlugin.install({ url: APK_URL });
+    msg.textContent = '설치 화면이 뜨면 “설치(업데이트)”를 눌러 주세요.';
+  } catch (err) {
+    const m = String((err && err.message) || err);
+    if (m.includes('permission')) msg.textContent = '설정 화면에서 “이 출처 허용”을 켠 뒤 돌아와 업데이트를 다시 눌러 주세요.';
+    else if (m.includes('not implemented') || m.includes('UNIMPLEMENTED') || !apkPlugin) { location.href = APK_URL; return; }
+    else msg.textContent = '다운로드에 실패했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. (' + m + ')';
+  } finally { if (h) h.remove(); btn.disabled = false; btn.textContent = '업데이트 확인'; }
+}
 async function checkUpdate() {
   const btn = $('#upbtn'), msg = $('#vmsg'), badge = $('#vbadge');
   if (btn.dataset.ready) { // 설치 완료된 새 버전 적용
@@ -339,15 +356,14 @@ async function checkUpdate() {
     else location.reload();
     return;
   }
-  if (btn.dataset.apk) { location.href = APK_URL; return; }
   btn.disabled = true; btn.textContent = '확인 중…';
   try {
-    if (NATIVE) { // 앱(APK) 안: GitHub 최신 릴리스와 비교
+    if (NATIVE) { // 앱(APK) 안: 최신 릴리스와 비교 후 바로 내려받아 설치 화면 띄우기
       const rel = await (await fetch('https://api.github.com/repos/akskekekdk/be_rich/releases/latest', { cache: 'no-store' })).json();
       const v = String(rel.tag_name || '').replace(/^v/, '');
-      if (newer(v, APP_VERSION)) { msg.textContent = `새 버전 v${v}이 있어요. APK를 받아 설치하면 업데이트돼요. (데이터는 유지돼요)`; badge.textContent = '업데이트 가능'; btn.dataset.apk = '1'; btn.textContent = `v${v} APK 받기`; }
-      else { msg.textContent = '최신 버전을 사용 중이에요.'; badge.textContent = '최신'; btn.textContent = '업데이트 확인'; }
-      btn.disabled = false; return;
+      if (!newer(v, APP_VERSION)) { msg.textContent = '최신 버전을 사용 중이에요.'; badge.textContent = '최신'; btn.textContent = '업데이트 확인'; btn.disabled = false; return; }
+      badge.textContent = '업데이트 가능';
+      return nativeInstall(v, btn, msg);
     }
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     const info = await r.json();

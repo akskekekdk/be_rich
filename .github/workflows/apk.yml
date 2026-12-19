@@ -36,6 +36,22 @@ jobs:
               im = src.resize((n, n), Image.LANCZOS)
               im.save(f'{p}/ic_launcher.png'); im.save(f'{p}/ic_launcher_round.png')
           PY
+      - name: 앱 내 설치 기능 · 권한 · 버전 적용
+        run: |
+          D=android-wrapper/android/app/src/main
+          mkdir -p $D/java/com/berich/app
+          cp android-wrapper/native/*.java $D/java/com/berich/app/
+          cp android-wrapper/native/file_paths.xml $D/res/xml/file_paths.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>#' $D/AndroidManifest.xml
+          VER=$(node -p "require('./version.json').version")
+          G=android-wrapper/android/app/build.gradle
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"$VER\"/" $G
+          grep -n "versionCode\|versionName" $G
+      - name: 서명키 복원 (업데이트가 덮어써지도록 매번 같은 키 사용)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: berich-keystore-v1
       - name: APK 빌드
         working-directory: android-wrapper/android
         run: ./gradlew assembleDebug --no-daemon
