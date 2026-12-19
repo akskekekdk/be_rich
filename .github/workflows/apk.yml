@@ -79,12 +79,22 @@ jobs:
       - name: APK 빌드
         working-directory: android-wrapper/android
         run: ./gradlew assembleDebug --no-daemon
+      - name: 고정 키로 직접 서명 (지문이 다르면 빌드 실패)
+        run: |
+          SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+          APKSIGNER=$(ls -d $SDK/build-tools/*/apksigner | sort -V | tail -1)
+          $APKSIGNER sign --ks keystore/berich.keystore --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey --out berich.apk android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
+          $APKSIGNER verify --print-certs berich.apk | head -3
+          EXP=$(keytool -list -keystore keystore/berich.keystore -storepass android | grep -i 'SHA-256' | sed 's/.*: //')
+          GOT=$(keytool -printcert -jarfile berich.apk | grep SHA256 | head -1 | sed 's/.*SHA256: //')
+          echo "기대: $EXP"; echo "실제: $GOT"
+          [ "$EXP" = "$GOT" ] || { echo "서명 지문 불일치"; exit 1; }
       - name: 릴리스에 업로드
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(node -p "require('./version.json').version")
-          cp android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk berich.apk
           FP=$(keytool -printcert -jarfile berich.apk | grep SHA256 | head -1 | sed 's/.*SHA256: //')
           SRC=$(cat keystore/source 2>/dev/null || echo 알수없음)
           NOTES="휴대폰에서 berich.apk를 받아 설치하세요. (서명키 출처: $SRC / 서명 SHA256: $FP)"

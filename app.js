@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.0.10';
+const APP_VERSION = '1.0.11';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
