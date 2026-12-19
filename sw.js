@@ -1,7 +1,7 @@
 // 부자되기 서비스워커 — 업데이트는 설정창의 [업데이트] 버튼을 눌렀을 때만 적용됩니다.
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const CACHE = 'berich-' + VERSION;
-const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon.svg'];
+const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
