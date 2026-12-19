@@ -60,15 +60,16 @@ jobs:
           mkdir -p keystore ~/.android
           if [ -n "$KS_B64" ]; then
             echo "$KS_B64" | base64 -d > keystore/berich.keystore
-            echo "서명키: GitHub Secret 사용"
+            echo "GitHub Secret" > keystore/source; echo "서명키: GitHub Secret 사용"
           elif [ -f keystore/berich.keystore ]; then
-            echo "서명키: 캐시에서 복원"
+            echo "캐시 복원" > keystore/source; echo "서명키: 캐시에서 복원"
           else
             keytool -genkeypair -keystore keystore/berich.keystore -storepass android -keypass android \
               -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Android Debug,O=Android,C=US"
-            echo "서명키: 새로 생성"
+            echo "새로 생성(고정 안 됨)" > keystore/source; echo "서명키: 새로 생성"
           fi
           cp keystore/berich.keystore ~/.android/debug.keystore
+          keytool -list -keystore keystore/berich.keystore -storepass android | grep -i 'fingerprint' | tee keystore/fp
       - name: 서명키 캐시 저장
         if: steps.kc.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -85,7 +86,8 @@ jobs:
           VER=$(node -p "require('./version.json').version")
           cp android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk berich.apk
           FP=$(keytool -printcert -jarfile berich.apk | grep SHA256 | head -1 | sed 's/.*SHA256: //')
-          NOTES="휴대폰에서 berich.apk를 받아 설치하세요. (서명 SHA256: $FP)"
+          SRC=$(cat keystore/source 2>/dev/null || echo 알수없음)
+          NOTES="휴대폰에서 berich.apk를 받아 설치하세요. (서명키 출처: $SRC / 서명 SHA256: $FP)"
           gh release view "v$VER" >/dev/null 2>&1 \
             && { gh release upload "v$VER" berich.apk --clobber; gh release edit "v$VER" --notes "$NOTES"; } \
             || gh release create "v$VER" berich.apk --title "부자되기 v$VER" --notes "$NOTES" --target "$GITHUB_SHA"
