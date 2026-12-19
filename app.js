@@ -1,6 +1,7 @@
 'use strict';
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 const KEY = 'berich.v1';
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -18,6 +19,24 @@ const defaults = () => ({
   months: {}, // 'YYYY-MM': { salary, other, amounts:{catId:number} }
 });
 let S = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch { return defaults(); } })();
+const THEME_DEF = { mode: 'dark', acc: '#22d3ee', acc2: '#a3e635', pad: 28 };
+const PRESETS = [['#22d3ee', '#a3e635', '시티'], ['#a78bfa', '#f472b6', '네온'], ['#fb923c', '#facc15', '선셋'], ['#34d399', '#22d3ee', '민트'], ['#60a5fa', '#a78bfa', '오션'], ['#fb7185', '#fbbf24', '로즈']];
+const fixS = () => { S.theme = Object.assign({}, THEME_DEF, S.theme || {}); };
+fixS();
+const txtColor = () => getComputedStyle(document.documentElement).getPropertyValue('--txt').trim() || '#e8eef8';
+const onColor = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) > 150 ? '#04141a' : '#ffffff'; };
+const isLight = () => S.theme.mode === 'light' || (S.theme.mode === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+function applyTheme() {
+  const t = S.theme, root = document.documentElement, light = isLight();
+  root.dataset.theme = light ? 'light' : 'dark';
+  root.style.setProperty('--acc', t.acc); root.style.setProperty('--acc2', t.acc2); root.style.setProperty('--on-acc', onColor(t.acc));
+  root.style.setProperty('--sat-extra', (NATIVE ? t.pad : 0) + 'px');
+  const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name=theme-color]').setAttribute('content', bg);
+  try { const sb = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; if (sb) sb.setStyle({ style: light ? 'LIGHT' : 'DARK' }); } catch (e) {}
+}
+applyTheme();
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.theme.mode === 'auto') { applyTheme(); render(); } });
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 const now = new Date();
@@ -67,12 +86,12 @@ function barChart(list) {
   let g = '';
   for (let i = 0; i <= 4; i++) {
     const y = T + (H - T - B) * (1 - i / 4);
-    g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#1f2b40"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${short(max * i / 4)}</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" style="stroke:var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${short(max * i / 4)}</text>`;
   }
   list.forEach((it, i) => {
     const h = Math.max(0, it.value) / max * (H - T - B), x = L + i * bw + bw * .2, w = bw * .6, y = H - B - h;
     g += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${it.color}"><title>${esc(it.name)} ${won(it.value)}</title></rect>
-      <text x="${x + w / 2}" y="${y - 6}" text-anchor="middle" style="fill:#e8eef8">${short(it.value)}</text>
+      <text x="${x + w / 2}" y="${y - 6}" text-anchor="middle" style="fill:var(--txt)">${short(it.value)}</text>
       <text x="${x + w / 2}" y="${H - 12}" text-anchor="middle">${esc(it.name)}</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
@@ -86,10 +105,10 @@ function pieChart(list, centerLabel, centerValue) {
     if (f > .9999) { paths += `<circle cx="${c}" cy="${c}" r="${(R + r) / 2}" fill="none" stroke="${it.color}" stroke-width="${R - r}"/>`; return; }
     const a1 = a0 + f * Math.PI * 2, big = f > .5 ? 1 : 0;
     const p = (rad, a) => `${c + rad * Math.cos(a)} ${c + rad * Math.sin(a)}`;
-    paths += `<path d="M${p(R, a0)} A${R} ${R} 0 ${big} 1 ${p(R, a1)} L${p(r, a1)} A${r} ${r} 0 ${big} 0 ${p(r, a0)}Z" fill="${it.color}" stroke="#111826" stroke-width="2"><title>${esc(it.name)} ${won(it.value)} (${pctS(f * 100)})</title></path>`;
+    paths += `<path d="M${p(R, a0)} A${R} ${R} 0 ${big} 1 ${p(R, a1)} L${p(r, a1)} A${r} ${r} 0 ${big} 0 ${p(r, a0)}Z" fill="${it.color}" style="stroke:var(--panel)" stroke-width="2"><title>${esc(it.name)} ${won(it.value)} (${pctS(f * 100)})</title></path>`;
     a0 = a1;
   });
-  const svg = `<svg viewBox="0 0 220 220">${paths}<text x="110" y="104" text-anchor="middle" style="font-size:11px">${esc(centerLabel)}</text><text x="110" y="126" text-anchor="middle" style="fill:#e8eef8;font-size:17px;font-weight:800">${centerValue}</text></svg>`;
+  const svg = `<svg viewBox="0 0 220 220">${paths}<text x="110" y="104" text-anchor="middle" style="font-size:11px">${esc(centerLabel)}</text><text x="110" y="126" text-anchor="middle" style="fill:var(--txt);font-size:17px;font-weight:800">${centerValue}</text></svg>`;
   const legend = pos.map(it => `<div class="lg"><i style="background:${it.color}"></i><span>${esc(it.name)}</span><b class="num">${short(it.value)}</b><em class="num">${pctS(it.value / tot * 100)}</em></div>`).join('');
   return `<div class="pie">${svg}<div class="legend">${legend}</div></div>`;
 }
@@ -107,7 +126,7 @@ function seriesChart(labels, series, mode) {
   let g = '';
   for (let i = 0; i <= 4; i++) {
     const v = min + span * i / 4, y = Y(v);
-    g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#1f2b40"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${short(v)}</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" style="stroke:var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${short(v)}</text>`;
   }
   const step = Math.ceil(n / 12);
   labels.forEach((l, i) => { if (i % step === 0) g += `<text x="${X(i)}" y="${H - 9}" text-anchor="middle">${esc(l)}</text>`; });
@@ -141,7 +160,7 @@ function seriesChart(labels, series, mode) {
 const CHARTS = [['bar', '막대'], ['pie', '원형'], ['line', '꺾은선'], ['stack', '누적막대'], ['area', '영역']];
 const chips = (list, cur, act) => `<div class="chips">${list.map(([k, n]) => `<button data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 const seg = (list, cur, act) => `<div class="seg">${list.map(([k, n]) => `<button data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${n}</button>`).join('')}</div>`;
-const SKY = `<svg class="sky" viewBox="0 0 300 120" preserveAspectRatio="xMaxYMax slice"><g fill="#22d3ee"><rect x="10" y="60" width="26" height="60"/><rect x="42" y="30" width="30" height="90"/><rect x="78" y="70" width="22" height="50"/><rect x="108" y="10" width="34" height="110"/><rect x="148" y="50" width="28" height="70"/><rect x="182" y="36" width="24" height="84"/><rect x="212" y="64" width="34" height="56"/><rect x="252" y="20" width="30" height="100"/></g></svg>`;
+const SKY = `<svg class="sky" viewBox="0 0 300 120" preserveAspectRatio="xMaxYMax slice"><g fill="currentColor"><rect x="10" y="60" width="26" height="60"/><rect x="42" y="30" width="30" height="90"/><rect x="78" y="70" width="22" height="50"/><rect x="108" y="10" width="34" height="110"/><rect x="148" y="50" width="28" height="70"/><rect x="182" y="36" width="24" height="84"/><rect x="212" y="64" width="34" height="56"/><rect x="252" y="20" width="30" height="100"/></g></svg>`;
 const shiftYm = (ym, d) => { const [y, m] = ym.split('-').map(Number); return ymOf(new Date(y, m - 1 + d, 1)); };
 const ymLabel = ym => ym.replace('-', '년 ') + '월';
 
@@ -166,7 +185,7 @@ function viewDash() {
     const per = perKeys.map(agg);
     const series = [...S.categories.map(c => ({ name: c.name, color: c.color, values: per.map(p => p.by[c.id]) })),
       { name: UNALLOC.name, color: UNALLOC.color, values: per.map(p => p.unalloc) }];
-    if (U.chart === 'line') series.push({ name: '수입', color: '#e8eef8', dash: true, values: per.map(p => p.income) });
+    if (U.chart === 'line') series.push({ name: '수입', color: txtColor(), dash: true, values: per.map(p => p.income) });
     main = seriesChart(labels, series, U.chart);
   }
   const rows = items(a).filter(i => i.id !== '_un' || i.value !== 0).map(i => `<tr>
@@ -233,7 +252,7 @@ function viewAssets() {
   const net = tot(n - 1), prev = n > 1 ? tot(n - 2) : S.opening, diff = net - prev;
   const t = agg(allKeys());
   let chartSeries = series, mode = U.aChart;
-  if (mode === 'line') chartSeries = [{ name: '총 자산', color: '#e8eef8', values: pick.map((_, i) => tot(i)) }, ...series.filter(s => s.name !== '기초자산')];
+  if (mode === 'line') chartSeries = [{ name: '총 자산', color: txtColor(), values: pick.map((_, i) => tot(i)) }, ...series.filter(s => s.name !== '기초자산')];
   const cats = assetCats.map(c => {
     const v = t.by[c.id]; return `<tr><td><span class="lg"><i style="background:${c.color}"></i>${esc(c.name)}</span></td><td class="num">${won(v)}</td><td class="num">${pctS(pct(v, t.assets))}</td></tr>`;
   }).join('');
@@ -266,6 +285,12 @@ function viewSettings() {
   <div class="card"><h2>앱 업데이트</h2>
     <div class="ver"><div><b>v${APP_VERSION}<span class="badge" id="vbadge">현재 버전</span></b><p id="vmsg">새 버전이 있는지 확인하고 바로 적용할 수 있어요.</p></div>
     <button class="btn" id="upbtn" data-act="update">업데이트 확인</button></div></div>
+  <div class="card"><h2>테마 · 색상</h2>
+    ${seg([['dark', '다크'], ['light', '라이트'], ['auto', '기기 설정']], S.theme.mode, 'tmode')}
+    <div style="height:14px"></div>
+    <div class="sw">${PRESETS.map((p, i) => `<button data-act="preset" data-v="${i}" class="${S.theme.acc === p[0] && S.theme.acc2 === p[1] ? 'on' : ''}" style="background:linear-gradient(135deg,${p[0]},${p[1]})"><span>${p[2]}</span></button>`).join('')}</div>
+    <div class="colors"><label>포인트 색 <input type="color" data-theme="acc" value="${S.theme.acc}"></label><label>보조 색 <input type="color" data-theme="acc2" value="${S.theme.acc2}"></label></div>
+    ${NATIVE ? `<div class="rng"><span>상단 여백</span><input type="range" min="0" max="64" value="${S.theme.pad}" data-theme="pad"><b class="num" id="padv">${S.theme.pad}px</b></div><p style="color:var(--mut);font-size:12px;margin-top:6px">상태 표시줄에 화면이 가리면 여백을 늘려 주세요.</p>` : ''}</div>
   <div class="card"><h2>기초자산 (앱 사용 전 이미 가진 자산)</h2>
     <div class="field"><label>기초자산</label><input inputmode="numeric" id="opening" value="${S.opening ? S.opening.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div></div>
   <div class="card"><h2>항목 관리 — ‘자산’은 매달 누적되고, ‘지출’은 쓰고 사라지는 돈이에요</h2>${cats}
@@ -287,7 +312,6 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 
 /* ───────── 업데이트 ───────── */
 let swReg = null;
-const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const APK_URL = 'https://github.com/akskekekdk/be_rich/releases/latest/download/berich.apk';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 function waitWorker(reg) {
@@ -340,6 +364,8 @@ document.addEventListener('click', e => {
     case 'chart': U.chart = v; break;
     case 'step': U.ym = U.period === 'month' ? shiftYm(U.ym, +v) : shiftYm(U.ym, 12 * +v); break;
     case 'instep': U.inYm = shiftYm(U.inYm, +v); break;
+    case 'tmode': S.theme.mode = v; save(); applyTheme(); break;
+    case 'preset': S.theme.acc = PRESETS[v][0]; S.theme.acc2 = PRESETS[v][1]; save(); applyTheme(); break;
     case 'agran': U.aGran = v; break;
     case 'achart': U.aChart = v; break;
     case 'copyprev': { const p = S.months[shiftYm(U.inYm, -1)]; if (!p) return toast('전월 데이터가 없어요'); S.months[U.inYm] = JSON.parse(JSON.stringify(p)); save(); toast('전월 값을 복사했어요'); break; }
@@ -350,11 +376,14 @@ document.addEventListener('click', e => {
     case 'update': return checkUpdate();
     case 'export': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })); a.download = `berich-backup-${ymOf(now)}.json`; a.click(); return; }
     case 'import': return $('#file').click();
-    case 'reset': if (confirm('모든 데이터를 삭제합니다. 계속할까요?')) { S = defaults(); save(); toast('초기화했어요'); } else return; break;
+    case 'reset': if (confirm('모든 데이터를 삭제합니다. 계속할까요?')) { S = defaults(); fixS(); save(); applyTheme(); toast('초기화했어요'); } else return; break;
   }
   render();
 });
 document.addEventListener('input', e => {
+  const th = e.target.dataset.theme;
+  if (th === 'pad') { S.theme.pad = +e.target.value; $('#padv').textContent = e.target.value + 'px'; applyTheme(); return; }
+  if (th) { S.theme[th] = e.target.value; applyTheme(); return; }
   const k = e.target.dataset.in; if (!k) return;
   const val = num(e.target.value); if (e.target.value && e.target.value !== '-') e.target.value = val.toLocaleString('ko-KR');
   const m = S.months[U.inYm] || (S.months[U.inYm] = { salary: 0, other: 0, amounts: {} });
@@ -363,10 +392,11 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
+  if (t.dataset.theme) { save(); render(); }
+  else if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
   else if (t.dataset.cat !== undefined) { S.categories[t.dataset.cat][t.dataset.f] = t.value || '항목'; save(); toast('저장됨'); }
   else if (t.id === 'file' && t.files[0]) {
-    t.files[0].text().then(txt => { const d = JSON.parse(txt); if (!Array.isArray(d.categories) || typeof d.months !== 'object') throw 0; S = d; save(); render(); toast('불러왔어요'); }).catch(() => toast('올바른 백업 파일이 아니에요'));
+    t.files[0].text().then(txt => { const d = JSON.parse(txt); if (!Array.isArray(d.categories) || typeof d.months !== 'object') throw 0; S = d; fixS(); save(); applyTheme(); render(); toast('불러왔어요'); }).catch(() => toast('올바른 백업 파일이 아니에요'));
   }
 });
 
