@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.0.3';
+const APP_VERSION = '1.0.4';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -41,7 +41,7 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 const now = new Date();
 const ymOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-const U = { view: 'dash', period: 'month', ym: ymOf(now), chart: 'bar', aGran: 'month', aChart: 'area', inYm: ymOf(now) };
+const U = { view: 'dash', period: 'month', ym: ymOf(now), chart: 'bar', mRange: 12, yRange: 5, aGran: 'month', aChart: 'area', inYm: ymOf(now) };
 const UNALLOC = { id: '_un', name: '미배정', color: '#475569' };
 
 /* ───────── 계산 ───────── */
@@ -160,6 +160,8 @@ function seriesChart(labels, series, mode) {
 const CHARTS = [['bar', '막대'], ['pie', '원형'], ['line', '꺾은선'], ['stack', '누적막대'], ['area', '영역']];
 const chips = (list, cur, act) => `<div class="chips">${list.map(([k, n]) => `<button data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 const seg = (list, cur, act) => `<div class="seg">${list.map(([k, n]) => `<button data-act="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+const RANGES = { month: [[3, '3개월'], [6, '6개월'], [12, '12개월'], [24, '24개월'], [0, '전체']], year: [[3, '3년'], [5, '5년'], [10, '10년'], [0, '전체']] };
+const rangeChips = isM => `<div class="chips" style="margin-bottom:0"><span style="align-self:center;font-size:12px;color:var(--mut);padding-right:4px">기간</span>${RANGES[isM ? 'month' : 'year'].map(([k, n]) => `<button data-act="range" data-v="${k}" class="${(isM ? U.mRange : U.yRange) === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 const SKY = `<svg class="sky" viewBox="0 0 300 120" preserveAspectRatio="xMaxYMax slice"><g fill="currentColor"><rect x="10" y="60" width="26" height="60"/><rect x="42" y="30" width="30" height="90"/><rect x="78" y="70" width="22" height="50"/><rect x="108" y="10" width="34" height="110"/><rect x="148" y="50" width="28" height="70"/><rect x="182" y="36" width="24" height="84"/><rect x="212" y="64" width="34" height="56"/><rect x="252" y="20" width="30" height="100"/></g></svg>`;
 const shiftYm = (ym, d) => { const [y, m] = ym.split('-').map(Number); return ymOf(new Date(y, m - 1 + d, 1)); };
 const ymLabel = ym => ym.replace('-', '년 ') + '월';
@@ -175,11 +177,16 @@ function viewDash() {
   else if (U.chart === 'pie') main = pieChart(items(a), isM ? '월급 사용' : '연간 수입', short(a.income));
   else {
     let labels, perKeys;
-    if (isM) { labels = Array.from({ length: 12 }, (_, i) => (i + 1) + '월'); perKeys = keysOfYear(year).map(k => [k]); }
-    else {
-      const ys = allKeys().map(k => +k.slice(0, 4)).concat(now.getFullYear());
-      const y0 = Math.min(...ys, now.getFullYear() - 2), y1 = Math.max(...ys);
-      const yrs = Array.from({ length: y1 - y0 + 1 }, (_, i) => y0 + i);
+    if (isM) {
+      const n = U.mRange, list = [];
+      if (n) for (let i = n - 1; i >= 0; i--) list.push(shiftYm(U.ym, -i));
+      else for (let k = allKeys()[0] && allKeys()[0] < U.ym ? allKeys()[0] : shiftYm(U.ym, -5); k <= U.ym; k = shiftYm(k, 1)) list.push(k);
+      const sameYear = list.every(k => k.slice(0, 4) === list[0].slice(0, 4));
+      labels = list.map(k => sameYear ? (+k.slice(5)) + '월' : k.slice(2).replace('-', '.')); perKeys = list.map(k => [k]);
+    } else {
+      const n = U.yRange, ys = allKeys().map(k => +k.slice(0, 4));
+      const y0 = n ? year - n + 1 : Math.min(...ys, year - 2);
+      const yrs = Array.from({ length: year - y0 + 1 }, (_, i) => y0 + i);
       labels = yrs.map(y => y + ''); perKeys = yrs.map(y => keysOfYear(y));
     }
     const per = perKeys.map(agg);
@@ -204,7 +211,7 @@ function viewDash() {
     <div class="kpi"><small>지출</small><b class="num">${won(a.spent)}</b><em>수입의 ${pctS(pct(a.spent, a.income))}</em></div>
     <div class="kpi"><small>미배정 잔액</small><b class="num ${a.unalloc < 0 ? 'down' : ''}">${won(a.unalloc)}</b><em>${a.unalloc < 0 ? '수입보다 많이 배정됨' : '아직 쓰임이 정해지지 않은 돈'}</em></div>
   </div>
-  <div class="card"><h2>${isM ? '월급 사용 비중' : '연간 사용 비중'} · 그래프</h2>${chips(CHARTS, U.chart, 'chart')}<div class="chart">${main}</div></div>
+  <div class="card"><h2>${isM ? '월급 사용 비중' : '연간 사용 비중'} · 그래프</h2>${chips(CHARTS, U.chart, 'chart')}${['line', 'stack', 'area'].includes(U.chart) ? rangeChips(isM) : ''}<div class="chart">${main}</div></div>
   <div class="card"><h2>항목별 수치</h2><table><tr><th>항목</th><th>금액</th><th>비중</th><th></th></tr>${rows}</table></div>`;
 }
 
@@ -241,7 +248,9 @@ function assetSeries() {
     pick = []; const ys = [...new Set(rows.map(r => r.k.slice(0, 4)))];
     ys.forEach(y => pick.push([...rows].reverse().find(r => r.k.startsWith(y))));
     labels = ys.map(y => y + '');
-  } else if (rows.length > 36) { pick = rows.slice(-36); labels = labels.slice(-36); }
+  }
+  const n = U.aGran === 'year' ? U.yRange : U.mRange;
+  if (n && pick.length > n) { pick = pick.slice(-n); labels = labels.slice(-n); }
   const series = [{ name: '기초자산', color: '#475569', values: pick.map(() => S.opening) },
     ...assetCats.map(c => ({ name: c.name, color: c.color, values: pick.map(r => r.v[c.id]) }))];
   return { labels, series, pick, assetCats };
@@ -268,7 +277,7 @@ function viewAssets() {
   <div class="card"><h2>자산 누적 그래프</h2>
     <div class="bar" style="margin-bottom:0">${seg([['month', '월별'], ['year', '연도별']], U.aGran, 'agran')}</div>
     ${chips([['area', '영역'], ['stack', '누적막대'], ['line', '꺾은선']], U.aChart, 'achart')}
-    <div class="chart">${seriesChart(labels, chartSeries, mode)}</div></div>
+    ${rangeChips(U.aGran === 'month')}<div class="chart">${seriesChart(labels, chartSeries, mode)}</div></div>
   <div class="card"><h2>자산 구성 (누적 증가분)</h2>
     ${t.assets > 0 ? pieChart(assetCats.map(c => ({ ...c, value: t.by[c.id] })), '누적 자산화', short(t.assets)) : '<div class="empty">저축/주식 금액을 입력하면 구성이 표시돼요.</div>'}
     <table style="margin-top:12px"><tr><th>항목</th><th>누적</th><th>비중</th></tr>${cats}</table></div>`;
@@ -366,6 +375,7 @@ document.addEventListener('click', e => {
     case 'instep': U.inYm = shiftYm(U.inYm, +v); break;
     case 'tmode': S.theme.mode = v; save(); applyTheme(); break;
     case 'preset': S.theme.acc = PRESETS[v][0]; S.theme.acc2 = PRESETS[v][1]; save(); applyTheme(); break;
+    case 'range': if (U.view === 'assets' ? U.aGran === 'month' : U.period === 'month') U.mRange = +v; else U.yRange = +v; break;
     case 'agran': U.aGran = v; break;
     case 'achart': U.aChart = v; break;
     case 'copyprev': { const p = S.months[shiftYm(U.inYm, -1)]; if (!p) return toast('전월 데이터가 없어요'); S.months[U.inYm] = JSON.parse(JSON.stringify(p)); save(); toast('전월 값을 복사했어요'); break; }
