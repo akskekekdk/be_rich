@@ -1,0 +1,6 @@
+{
+  "appId": "com.berich.app",
+  "appName": "부자되기",
+  "webDir": "www",
+  "server": { "url": "https://akskekekdk.github.io/be_rich/", "androidScheme": "https" }
+}

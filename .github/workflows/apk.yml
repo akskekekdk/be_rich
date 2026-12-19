@@ -1,0 +1,50 @@
+name: APK 빌드 및 릴리스
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['version.json', 'android-wrapper/**', 'icon-*.png', '.github/workflows/apk.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: 안드로이드 프로젝트 생성
+        working-directory: android-wrapper
+        run: |
+          mkdir -p www && echo '<!doctype html><title>부자되기</title>' > www/index.html
+          npm install
+          npx cap add android
+      - name: 앱 아이콘 적용
+        run: |
+          pip install pillow -q
+          python3 - <<'PY'
+          from PIL import Image
+          import os, shutil
+          src = Image.open('icon-512.png').convert('RGB')
+          res = 'android-wrapper/android/app/src/main/res'
+          shutil.rmtree(f'{res}/mipmap-anydpi-v26', ignore_errors=True)
+          for d, n in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
+              p = f'{res}/mipmap-{d}'
+              for f in os.listdir(p): os.remove(f'{p}/{f}')
+              im = src.resize((n, n), Image.LANCZOS)
+              im.save(f'{p}/ic_launcher.png'); im.save(f'{p}/ic_launcher_round.png')
+          PY
+      - name: APK 빌드
+        working-directory: android-wrapper/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: 릴리스에 업로드
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(node -p "require('./version.json').version")
+          cp android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk berich.apk
+          gh release view "v$VER" >/dev/null 2>&1 \
+            && gh release upload "v$VER" berich.apk --clobber \
+            || gh release create "v$VER" berich.apk --title "부자되기 v$VER" --notes "휴대폰에서 berich.apk를 받아 설치하세요." --target "$GITHUB_SHA"
