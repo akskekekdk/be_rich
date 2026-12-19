@@ -47,11 +47,34 @@ jobs:
           G=android-wrapper/android/app/build.gradle
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"$VER\"/" $G
           grep -n "versionCode\|versionName" $G
-      - name: 서명키 복원 (업데이트가 덮어써지도록 매번 같은 키 사용)
-        uses: actions/cache@v4
+      - name: 서명키 복원 (캐시)
+        id: kc
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.android/debug.keystore
-          key: berich-keystore-v1
+          path: keystore/berich.keystore
+          key: berich-keystore-v2
+      - name: 서명키 준비 (매번 같은 키로 서명해야 업데이트가 덮어써짐)
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          mkdir -p keystore ~/.android
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > keystore/berich.keystore
+            echo "서명키: GitHub Secret 사용"
+          elif [ -f keystore/berich.keystore ]; then
+            echo "서명키: 캐시에서 복원"
+          else
+            keytool -genkeypair -keystore keystore/berich.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Android Debug,O=Android,C=US"
+            echo "서명키: 새로 생성"
+          fi
+          cp keystore/berich.keystore ~/.android/debug.keystore
+      - name: 서명키 캐시 저장
+        if: steps.kc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: keystore/berich.keystore
+          key: berich-keystore-v2
       - name: APK 빌드
         working-directory: android-wrapper/android
         run: ./gradlew assembleDebug --no-daemon
@@ -61,6 +84,8 @@ jobs:
         run: |
           VER=$(node -p "require('./version.json').version")
           cp android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk berich.apk
+          FP=$(keytool -printcert -jarfile berich.apk | grep SHA256 | head -1 | sed 's/.*SHA256: //')
+          NOTES="휴대폰에서 berich.apk를 받아 설치하세요. (서명 SHA256: $FP)"
           gh release view "v$VER" >/dev/null 2>&1 \
-            && gh release upload "v$VER" berich.apk --clobber \
-            || gh release create "v$VER" berich.apk --title "부자되기 v$VER" --notes "휴대폰에서 berich.apk를 받아 설치하세요." --target "$GITHUB_SHA"
+            && { gh release upload "v$VER" berich.apk --clobber; gh release edit "v$VER" --notes "$NOTES"; } \
+            || gh release create "v$VER" berich.apk --title "부자되기 v$VER" --notes "$NOTES" --target "$GITHUB_SHA"
