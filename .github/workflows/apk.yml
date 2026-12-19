@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'claude/**']
-    paths: ['version.json', 'android-wrapper/**', 'icon-*.png', '.github/workflows/apk.yml']
+    paths: ['version.json', 'index.html', 'style.css', 'app.js', 'android-wrapper/**', 'icon-*.png', '.github/workflows/apk.yml']
 permissions:
   contents: write
 jobs:
@@ -18,7 +18,7 @@ jobs:
       - name: 안드로이드 프로젝트 생성
         working-directory: android-wrapper
         run: |
-          mkdir -p www && echo '<!doctype html><title>부자되기</title>' > www/index.html
+          mkdir -p www && cp ../index.html ../style.css ../app.js ../manifest.webmanifest ../version.json ../icon-*.png ../apple-touch-icon.png www/
           npm install
           npx cap add android
       - name: 앱 아이콘 적용

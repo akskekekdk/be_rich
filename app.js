@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.0.2';
 const KEY = 'berich.v1';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -287,6 +287,8 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 
 /* ───────── 업데이트 ───────── */
 let swReg = null;
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const APK_URL = 'https://github.com/akskekekdk/be_rich/releases/latest/download/berich.apk';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 function waitWorker(reg) {
   return new Promise(res => {
@@ -304,8 +306,16 @@ async function checkUpdate() {
     else location.reload();
     return;
   }
+  if (btn.dataset.apk) { location.href = APK_URL; return; }
   btn.disabled = true; btn.textContent = '확인 중…';
   try {
+    if (NATIVE) { // 앱(APK) 안: GitHub 최신 릴리스와 비교
+      const rel = await (await fetch('https://api.github.com/repos/akskekekdk/be_rich/releases/latest', { cache: 'no-store' })).json();
+      const v = String(rel.tag_name || '').replace(/^v/, '');
+      if (newer(v, APP_VERSION)) { msg.textContent = `새 버전 v${v}이 있어요. APK를 받아 설치하면 업데이트돼요. (데이터는 유지돼요)`; badge.textContent = '업데이트 가능'; btn.dataset.apk = '1'; btn.textContent = `v${v} APK 받기`; }
+      else { msg.textContent = '최신 버전을 사용 중이에요.'; badge.textContent = '최신'; btn.textContent = '업데이트 확인'; }
+      btn.disabled = false; return;
+    }
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     const info = await r.json();
     if (swReg) await swReg.update().catch(() => {});
@@ -361,6 +371,6 @@ document.addEventListener('change', e => {
 });
 
 render();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+if (!NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
 }
