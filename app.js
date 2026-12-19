@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.0.7';
+const APP_VERSION = '1.0.8';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -351,7 +351,8 @@ function viewSettings() {
   <h1 style="font-size:20px;margin-bottom:14px">설정</h1>
   <div class="card"><h2>앱 업데이트</h2>
     <div class="ver"><div><b>v${APP_VERSION}<span class="badge" id="vbadge">현재 버전</span></b><p id="vmsg">새 버전이 있는지 확인하고 바로 적용할 수 있어요.</p></div>
-    <button class="btn" id="upbtn" data-act="update">업데이트 확인</button></div></div>
+    <button class="btn" id="upbtn" data-act="update">업데이트 확인</button></div>
+    ${NATIVE ? '<p style="color:var(--mut);font-size:12px;margin-top:10px">설치 화면에서 “앱이 설치되지 않음”이 나오면 설정에서 백업을 내보낸 뒤 앱을 삭제하고 최신 APK를 다시 설치해 주세요. (서명이 다른 옛 버전에서만 발생해요)</p>' : ''}</div>
   <div class="card"><h2>테마 · 색상</h2>
     ${seg([['dark', '다크'], ['light', '라이트'], ['auto', '기기 설정']], S.theme.mode, 'tmode')}
     <div style="height:14px"></div>
