@@ -47,35 +47,13 @@ jobs:
           G=android-wrapper/android/app/build.gradle
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"$VER\"/" $G
           grep -n "versionCode\|versionName" $G
-      - name: 서명키 복원 (캐시)
-        id: kc
-        uses: actions/cache/restore@v4
-        with:
-          path: keystore/berich.keystore
-          key: berich-keystore-v2
-      - name: 서명키 준비 (매번 같은 키로 서명해야 업데이트가 덮어써짐)
+      - name: 서명키 준비 (KEYSTORE_B64 Secret 필수)
         env:
           KS_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          mkdir -p keystore ~/.android
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > keystore/berich.keystore
-            echo "GitHub Secret" > keystore/source; echo "서명키: GitHub Secret 사용"
-          elif [ -f keystore/berich.keystore ]; then
-            echo "캐시 복원" > keystore/source; echo "서명키: 캐시에서 복원"
-          else
-            keytool -genkeypair -keystore keystore/berich.keystore -storepass android -keypass android \
-              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Android Debug,O=Android,C=US"
-            echo "새로 생성(고정 안 됨)" > keystore/source; echo "서명키: 새로 생성"
-          fi
-          cp keystore/berich.keystore ~/.android/debug.keystore
-          keytool -list -keystore keystore/berich.keystore -storepass android | grep -i 'fingerprint' | tee keystore/fp
-      - name: 서명키 캐시 저장
-        if: steps.kc.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: keystore/berich.keystore
-          key: berich-keystore-v2
+          [ -n "$KS_B64" ] || { echo "KEYSTORE_B64 Secret이 없습니다"; exit 1; }
+          mkdir -p keystore
+          echo "$KS_B64" | base64 -d > keystore/berich.keystore
       - name: APK 빌드
         working-directory: android-wrapper/android
         run: ./gradlew assembleDebug --no-daemon
@@ -96,8 +74,7 @@ jobs:
         run: |
           VER=$(node -p "require('./version.json').version")
           FP=$(keytool -printcert -jarfile berich.apk | grep SHA256 | head -1 | sed 's/.*SHA256: //')
-          SRC=$(cat keystore/source 2>/dev/null || echo 알수없음)
-          NOTES="휴대폰에서 berich.apk를 받아 설치하세요. (서명키 출처: $SRC / 서명 SHA256: $FP)"
+          NOTES="휴대폰에서 berich.apk를 받아 설치하세요. (서명 SHA256: $FP)"
           gh release view "v$VER" >/dev/null 2>&1 \
             && { gh release upload "v$VER" berich.apk --clobber; gh release edit "v$VER" --notes "$NOTES"; } \
             || gh release create "v$VER" berich.apk --title "부자되기 v$VER" --notes "$NOTES" --target "$GITHUB_SHA"

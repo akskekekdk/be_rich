@@ -1,8 +1,11 @@
 package com.berich.app;
 
+import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -16,6 +19,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 @CapacitorPlugin(name = "ApkInstaller")
 public class ApkInstallerPlugin extends Plugin {
@@ -75,5 +79,46 @@ public class ApkInstallerPlugin extends Plugin {
                 call.reject(String.valueOf(e.getMessage()));
             }
         }).start();
+    }
+
+    /** 백업 파일 저장: 안드로이드 10 이상은 다운로드 폴더, 그 아래는 공유 창 */
+    @PluginMethod
+    public void saveText(PluginCall call) {
+        String name = call.getString("name", "berich.txt");
+        String text = call.getString("text", "");
+        String mime = call.getString("mime", "text/plain");
+        byte[] data = text.getBytes(StandardCharsets.UTF_8);
+        try {
+            JSObject res = new JSObject();
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                Uri uri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) throw new Exception("insert failed");
+                try (OutputStream out = getContext().getContentResolver().openOutputStream(uri)) {
+                    out.write(data);
+                }
+                res.put("shared", false);
+            } else {
+                File f = new File(getContext().getCacheDir(), new File(name).getName());
+                try (OutputStream out = new FileOutputStream(f)) {
+                    out.write(data);
+                }
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType(mime);
+                i.putExtra(Intent.EXTRA_STREAM, uri);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent ch = Intent.createChooser(i, name);
+                ch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(ch);
+                res.put("shared", true);
+            }
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject(String.valueOf(e.getMessage()));
+        }
     }
 }
