@@ -216,3 +216,23 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-
 .neg{flex:none;width:36px;height:36px;border-radius:10px;background:var(--panel2);color:var(--mut);font-size:17px}
 [role=button]:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:12px}
 .field:has(.neg){gap:8px}.field:has(.neg) input:not([type=color]):not([type=date]){flex:0 1 112px}.neg{width:32px}
+
+/* ── 긴 이름·큰 금액 ── */
+main{overflow-wrap:anywhere}
+td.num,th{white-space:nowrap}
+.kpi b{white-space:normal}
+.gt{flex-wrap:wrap}.gt b{min-width:0}
+.nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip .lg span{min-width:0;overflow-wrap:anywhere}.tip .lg b{white-space:nowrap}
+.acc .ab{white-space:nowrap}
+.cat button{height:36px}
+@media(max-width:359px){table{font-size:12px}th{font-size:11px}th,td{padding:9px 3px}}
+.kpi b.long{font-size:clamp(12.5px,3.9vw,17px)}.hero .big.long{font-size:clamp(23px,6vw,40px)}
+@media(min-width:700px) and (max-width:899px){.kpi b.long{font-size:15px}}
+.field label i{flex:none}.nm{flex:0 1 auto}.nm+small{flex:none}
+.field:has([data-in],[data-bud]) label{flex:1 1 0}
+.field [data-in]:not([type=color]):not([type=date]),.field [data-bud]:not([type=color]):not([type=date]){flex:0 0 128px}
+.field:has(.neg) [data-in]:not([type=color]):not([type=date]){flex:0 0 128px}
+@media(max-width:399px){.field:has(.neg) .nm+small{display:none}}
+@media(max-width:359px){.nm+small,.field:has(.neg):has(.nm) u{display:none}.neg{width:28px}}
+@media(max-width:359px){.field:has(.neg),.field label{gap:5px}.field{padding:4px 10px}}

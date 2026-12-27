@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.2.3';
+const APP_VERSION = '1.2.4';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -102,6 +102,7 @@ const UNALLOC = { id: '_un', name: '미배정', color: '#74829c' };
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
 function short(n) {
   const a = Math.abs(n), s = n < 0 ? '-' : '';
+  if (a >= 9.9995e11) return s + (a / 1e12).toFixed(a >= 9.95e12 ? 0 : 1).replace(/\.0$/, '') + '조';
   if (a >= 99995000) return s + (a / 1e8).toFixed(a >= 9.95e8 ? 0 : 1).replace(/\.0$/, '') + '억';
   if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString('ko-KR') + '만';
   return Math.round(n).toLocaleString('ko-KR');
@@ -224,14 +225,17 @@ function onPoint(e) {
     const p = PLOTS[pl.dataset.plot], box = pl.getBoundingClientRect();
     const i = Math.max(0, Math.min(p.n - 1, Math.floor(((e.clientX - box.left) * p.W / box.width - p.L) / p.band)));
     const xh = pl.querySelector('.xh'); xh.setAttribute('x1', p.X(i)); xh.setAttribute('x2', p.X(i)); xh.style.opacity = 1;
-    const rows = p.series.filter(s => s.values[i]);
-    tip.innerHTML = `<b>${esc(p.labels[i])}</b>` + (rows.map(s => `<div class="lg"><i style="background:${s.color}"></i><span>${esc(s.name)}</span><b class="num amt">${won(s.values[i])}</b></div>`).join('') || '<span>데이터 없음</span>')
-      + (p.total && rows.length > 1 ? `<div class="lg sum"><span>합계</span><b class="num amt">${won(rows.reduce((a, s) => a + s.values[i], 0))}</b></div>` : '');
+    const all = p.series.filter(s => s.values[i]), sum = all.reduce((a, s) => a + s.values[i], 0);
+    // 항목이 많으면 큰 것만 보여 주고 나머지는 묶음
+    const top = all.length > 9 ? [...all].sort((x, y) => Math.abs(y.values[i]) - Math.abs(x.values[i])).slice(0, 8) : all, rows = all.filter(s => top.includes(s));
+    const rest = all.filter(s => !top.includes(s));
+    tip.innerHTML = `<b>${esc(p.labels[i])}</b>` + ((rest.length ? [...rows, { name: `그 외 ${rest.length}개`, color: UNALLOC.color, values: { [i]: rest.reduce((a, s) => a + s.values[i], 0) } }] : rows).map(s => `<div class="lg"><i style="background:${s.color}"></i><span>${esc(s.name)}</span><b class="num amt">${won(s.values[i])}</b></div>`).join('') || '<span>데이터 없음</span>')
+      + (p.total && rows.length > 1 ? `<div class="lg sum"><span>합계</span><b class="num amt">${won(sum)}</b></div>` : '');
   } else tip.innerHTML = `<b>${esc(mk.dataset.tip)}</b><span class="num amt">${esc(mk.dataset.tv)}</span>`;
   tip.classList.add('on');
   const w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX - w / 2)) + 'px';
-  tip.style.top = (e.clientY - h - 18 > 8 ? e.clientY - h - 18 : e.clientY + 22) + 'px';
+  tip.style.top = Math.max(8, e.clientY - h - 18 > 8 ? e.clientY - h - 18 : Math.min(innerHeight - h - 8, e.clientY + 22)) + 'px';
 }
 document.addEventListener('pointermove', onPoint);
 document.addEventListener('pointerdown', onPoint);
@@ -249,7 +253,7 @@ const ICONS = {
 };
 function hero(label, n, sub) {
   return `<div class="hero"><div class="ht"><h1>${label}</h1><button data-act="hide" aria-label="금액 가리기">${icon(S.hide ? 'eyeoff' : 'eye')}</button></div>
-    <div class="big num amt" data-n="${Math.round(n)}">${won(n)}</div><p>${sub}</p>${SKY}</div>`;
+    <div class="big num amt ${won(n).length > 14 ? 'long' : ''}" data-n="${Math.round(n)}">${won(n)}</div><p>${sub}</p>${SKY}</div>`;
 }
 const amt = n => `<span class="num amt">${won(n)}</span>`;
 // 증감 표시. goodUp: 늘어나는 게 좋은 값인지 (지출은 false)
@@ -258,7 +262,7 @@ function delta(cur, prev, goodUp, label) {
   const d = cur - prev; if (!d) return `<span class="dl">${label} 같음</span>`;
   return `<span class="dl ${goodUp === null ? '' : (d > 0) === goodUp ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} <span class="amt">${short(Math.abs(d))}</span></span>`;
 }
-const kpi = (ic, label, val, sub, cls = '') => `<div class="kpi"><small>${icon(ic, 16)}${label}</small><b class="num amt ${cls}">${won(val)}</b><em>${sub}</em></div>`;
+const kpi = (ic, label, val, sub, cls = '') => `<div class="kpi"><small>${icon(ic, 16)}${label}</small><b class="num amt ${cls} ${won(val).length > 12 ? 'long' : ''}">${won(val)}</b><em>${sub}</em></div>`;
 
 /* ───────── 목표 ───────── */
 // 총 자산: 계좌가 있으면 계좌 잔액 합계(저축 입력은 이미 잔액에 든 돈이라 더하지 않음), 없으면 기초자산 + 월별 저축
@@ -315,7 +319,7 @@ const goalsCard = () => `<div class="card"><div class="ch"><h2>목표</h2>${U.go
 const budState = p => p > 100 ? ['bad', '! 초과'] : p >= 80 ? ['warn', '! 주의'] : ['good', '✓ 여유'];
 function budgetCard(a) {
   const ex = S.categories.filter(c => c.type === 'expense'), set = ex.filter(c => c.budget > 0);
-  if (U.bud) return `<div class="card"><h2>월 예산 정하기</h2><div class="form">${ex.map(c => `<div class="field"><label><i style="background:${c.color}"></i>${esc(c.name)}</label><input inputmode="numeric" data-money data-bud="${c.id}" value="${c.budget ? c.budget.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>`).join('')}<div class="row"><button class="btn" data-act="savebud">저장</button><button class="btn ghost" data-act="cancelbud">취소</button></div></div></div>`;
+  if (U.bud) return `<div class="card"><h2>월 예산 정하기</h2><div class="form">${ex.map(c => `<div class="field"><label><i style="background:${c.color}"></i><span class="nm">${esc(c.name)}</span></label><input inputmode="numeric" data-money data-bud="${c.id}" value="${c.budget ? c.budget.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>`).join('')}<div class="row"><button class="btn" data-act="savebud">저장</button><button class="btn ghost" data-act="cancelbud">취소</button></div></div></div>`;
   const rows = set.map(c => {
     const v = a.by[c.id], p = pct(v, c.budget), [k, t] = budState(p), left = c.budget - v;
     return `<div class="bud"><div class="gt"><b>${esc(c.name)}</b><span class="st ${k}">${t}</span><em>${left >= 0 ? `${amt(left)} 남음` : `${amt(-left)} 넘음`}</em></div><div class="meter ${k}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div><small>${amt(v)} / ${amt(c.budget)} · ${Math.round(p)}%</small></div>`;
@@ -540,7 +544,7 @@ function viewDash() {
 const NEG = '<button class="neg" data-act="neg" aria-label="마이너스 전환">±</button>';
 function viewInput() {
   const m = mget(U.inYm);
-  const fields = S.categories.map(c => `<div class="field"><label><i style="background:${c.color}"></i>${esc(c.name)}<small style="color:var(--mut)">${c.type === 'asset' ? '자산' : '지출'}</small></label>${c.type === 'asset' ? NEG : ''}
+  const fields = S.categories.map(c => `<div class="field"><label><i style="background:${c.color}"></i><span class="nm">${esc(c.name)}</span><small style="color:var(--mut)">${c.type === 'asset' ? '자산' : '지출'}</small></label>${c.type === 'asset' ? NEG : ''}
     <input inputmode="numeric" data-in="${c.id}" value="${m.amounts[c.id] ? m.amounts[c.id].toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>`).join('');
   return `
   <div class="bar"><h1 style="font-size:20px">월별 입력</h1>
@@ -645,13 +649,16 @@ function viewSettings() {
 }
 
 const VIEWS = { acct: viewAcct, dash: viewDash, input: viewInput, assets: viewAssets, settings: viewSettings };
+// 폼에서 직접 고친 칸인지
+const edited = i => i.value !== (i.options ? ([...i.options].find(x => x.defaultSelected) || i.options[0] || {}).value : i.defaultValue);
+const dirty = (...fs) => fs.some(f => [...document.querySelectorAll(`#main [data-${f}]`)].some(edited));
+const leaveOk = (...fs) => !dirty(...fs) || confirm('작성 중인 내용이 저장되지 않았어요. 그만둘까요?');
 // 다시 그려도 작성 중인 입력값·펼친 내역·가로 스크롤·키보드 초점이 사라지지 않게 함
 function keepUi(m) {
   const at = render.at; if (!at || at.view !== U.view) return () => {};
   const cur = { acc: U.edit, goal: U.goal, tr: U.tr, bud: U.bud }, vals = [];
   Object.keys(cur).forEach(f => { if (cur[f] && cur[f] === at[f]) m.querySelectorAll(`[data-${f}]`).forEach(i => { // 직접 고친 칸만 유지하고, 손대지 않은 칸은 최신 값으로 보여 줌
-    const o = i.options ? ([...i.options].find(x => x.defaultSelected) || i.options[0] || {}).value : i.defaultValue;
-    if (i.value !== o) vals.push([`[data-${f}="${i.dataset[f]}"]`, i.value]);
+    if (edited(i)) vals.push([`[data-${f}="${i.dataset[f]}"]`, i.value]);
   }); });
   const each = (q, f) => [...m.querySelectorAll(q)].map(f), sc = each('.chips', x => x.scrollLeft), dt = each('details', x => x.open);
   const a = document.activeElement, foc = a && m.contains(a) && a.dataset.act ? `[data-act="${a.dataset.act}"]` + (a.dataset.v !== undefined ? `[data-v="${a.dataset.v}"]` : '') : '';
@@ -683,7 +690,7 @@ function countUp(el) {
   requestAnimationFrame(f);
 }
 let lastW = innerWidth;
-addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (U.view !== 'input' && !U.edit && !U.goal && !U.bud && !U.tr) render(); } });
+addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (U.view !== 'input' && U.view !== 'settings' && !U.edit && !U.goal && !U.bud && !U.tr) render(); } });
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); }
 
 /* ───────── 업데이트 ───────── */
@@ -788,9 +795,11 @@ function moneyInput(el) { // 천 단위 쉼표를 넣으면서 커서 위치를 
 const isTyping = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
 document.addEventListener('click', e => {
   const nav = e.target.closest('#nav button');
-  if (nav) { U.view = nav.dataset.view; U.goal = null; U.bud = false; U.edit = null; U.tr = null; render(true); scrollTo(0, 0); return; }
+  if (nav) { if (!leaveOk('acc', 'goal', 'tr', 'bud')) return; U.view = nav.dataset.view; U.goal = null; U.bud = false; U.edit = null; U.tr = null; render(true); scrollTo(0, 0); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const v = b.dataset.v, act = b.dataset.act;
+  const form = { newacc: 'acc', edit: 'acc', newgoal: 'goal', editgoal: 'goal', newtr: 'tr', edittr: 'tr', editbud: 'bud' }[act];
+  if (form && !leaveOk(form)) return;
   if (act === 'neg') {
     const i = b.parentElement.querySelector('input'); i.value = /^-/.test(i.value) ? i.value.slice(1) : '-' + i.value;
     i.focus(); i.setSelectionRange(i.value.length, i.value.length); i.dispatchEvent(new Event('input', { bubbles: true })); return;
@@ -848,7 +857,7 @@ document.addEventListener('click', e => {
     case 'savebud': document.querySelectorAll('[data-bud]').forEach(i => { S.categories.find(c => c.id === i.dataset.bud).budget = Math.max(0, num(i.value)); }); U.bud = false; save(); toast('저장했어요'); break;
     case 'aview': U.aview = v; break;
     case 'newacc': U.edit = 'new'; break;
-    case 'edit': U.edit = v; break;
+    case 'edit': if (U.edit !== v) U.edit = null; render(); U.edit = v; break;
     case 'cancelacc': U.edit = null; break;
     case 'delacc': { const used = S.transfers.filter(t => t.from === U.edit || t.to === U.edit).length, gs = S.goals.filter(g => g.src === U.edit).length; if (!confirm('이 계좌를 삭제할까요?' + (used ? ` 연결된 자동이체 ${used}건도 함께 삭제돼요.` : '') + (gs ? ` 이 계좌를 기준으로 한 목표 ${gs}개는 ‘계좌 전체 잔액’ 기준으로 바뀌어요.` : ''))) return; } S.transfers = S.transfers.filter(t => t.from !== U.edit && t.to !== U.edit); S.accounts = S.accounts.filter(y => y.id !== U.edit); S.goals.forEach(g => { if (g.src === U.edit) g.src = 'acct'; }); U.edit = null; save(); break;
     case 'saveacc': {
@@ -872,7 +881,10 @@ document.addEventListener('click', e => {
     case 'reset': if (confirm('모든 데이터를 삭제합니다. 계속할까요?')) { S = norm(null); fixS(); save(); applyTheme(); toast('초기화했어요'); } else return; break;
   }
   render();
-  if (act === 'edit' || act === 'editgoal') scrollTo(0, 0);
+  if (form) { // 연 폼이 화면 밖이면 보이게 이동
+    const f = $(`#main [data-${form}]`), r = f && f.getBoundingClientRect();
+    if (r && (r.top < 60 || r.bottom > innerHeight - 160)) scrollTo(0, scrollY + r.top - Math.min(120, innerHeight / 4));
+  }
 });
 document.addEventListener('input', e => {
   if (e.target.dataset.money !== undefined) { moneyInput(e.target); return; }
@@ -923,6 +935,13 @@ addEventListener('storage', e => { if (e.key === KEY || e.key === null) {
   if (U.view === 'settings' && isTyping()) document.activeElement.blur(); // 적던 값은 새 데이터 위에 저장
   applyTheme(); render();
 } });
+// 폼에서 엔터: PC는 저장, 휴대폰은 키보드만 닫음
+document.addEventListener('keydown', e => {
+  const d = e.target.dataset || {}, f = ['acc', 'goal', 'tr', 'bud'].find(k => d[k] !== undefined);
+  if (e.key !== 'Enter' || e.isComposing || !f || e.target.tagName !== 'INPUT' || e.target.type === 'color') return;
+  if (!matchMedia('(pointer:fine)').matches) return e.target.blur();
+  if (!e.target.list) $(`[data-act=save${f}]`).click();
+});
 // 눌러서 여는 카드도 키보드로 열 수 있게 함
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('div[role=button]')) { e.preventDefault(); e.target.click(); } });
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
