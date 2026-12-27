@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.2.5';
+const APP_VERSION = '1.3.0';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -63,6 +63,20 @@ function load() {
   try { raw = localStorage.getItem(KEY); return norm(JSON.parse(raw)); }
   catch { try { if (raw) localStorage.setItem(KEY + '.broken', raw); } catch {} return norm(null); } // 읽을 수 없는 데이터는 덮어쓰기 전에 따로 보관
 }
+/* 자동 백업: 업데이트·초기화·불러오기 전 데이터를 앱 안에 최근 3개까지 보관 */
+const BAK = KEY + '.bak', VER = KEY + '.ver';
+function snaps() { try { const a = JSON.parse(localStorage.getItem(BAK)); return Array.isArray(a) ? a.filter(x => x && typeof x.data === 'string') : []; } catch { return []; } }
+function snap(why) {
+  let raw = null; try { raw = localStorage.getItem(KEY); } catch {}
+  if (!raw) return false;
+  const old = snaps(); if (old[0] && old[0].data === raw) return true;
+  for (let n = 3; n > 0; n--) { // 공간이 모자라면 오래된 것부터 줄여서 저장
+    try { localStorage.setItem(BAK, JSON.stringify([{ at: Date.now(), ver: APP_VERSION, why, data: raw }, ...old].slice(0, n))); return true; } catch {}
+  }
+  return false;
+}
+// 새 버전으로 처음 열렸으면 새 코드가 데이터를 건드리기 전에 보관
+try { if (localStorage.getItem(VER) !== APP_VERSION) { snap('업데이트 직후'); localStorage.setItem(VER, APP_VERSION); } } catch {}
 let S;
 const fixS = () => {
   if (!S.pv) {
@@ -627,7 +641,7 @@ function viewSettings() {
   <div class="card"><h2>앱 업데이트</h2>
     <div class="ver"><div><b>v${APP_VERSION}<span class="badge" id="vbadge">현재 버전</span></b><p id="vmsg">새 버전이 있는지 확인하고 바로 적용할 수 있어요.</p></div>
     <button class="btn" id="upbtn" data-act="update">업데이트 확인</button></div>
-    ${NATIVE ? '<p style="color:var(--mut);font-size:12px;margin-top:10px">설치 화면에서 “앱이 설치되지 않음”이 나오면 설정에서 백업을 내보낸 뒤 앱을 삭제하고 최신 APK를 다시 설치해 주세요. (서명이 다른 옛 버전에서만 발생해요)</p>' : ''}</div>
+    ${NATIVE ? '<p style="color:var(--mut);font-size:12px;margin-top:10px">업데이트를 누르면 데이터가 자동으로 백업돼요. “앱이 설치되지 않음”이 나오면 다운로드 폴더에 berich-auto-backup 파일이 있는지 확인한 뒤 앱을 지우고 최신 APK를 설치해, 아래 ‘백업 불러오기’로 되살려 주세요. (서명이 다른 옛 버전에서만 발생해요)</p>' : ''}</div>
   <div class="card"><h2>테마 · 색상</h2>
     ${seg([['dark', '다크'], ['light', '라이트'], ['auto', '기기 설정']], S.theme.mode, 'tmode')}
     <div style="height:14px"></div>
@@ -640,12 +654,14 @@ function viewSettings() {
     <div class="field"><label>기초자산</label>${NEG}<input inputmode="numeric" data-money id="opening" value="${S.opening ? S.opening.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div></div>
   <div class="card"><h2>항목 관리 — ‘자산’은 매달 누적되고, ‘지출’은 쓰고 사라지는 돈이에요</h2>${cats}
     <button class="btn ghost" data-act="addcat">+ 항목 추가</button></div>
-  <div class="card"><h2>데이터</h2><p style="color:var(--mut);font-size:13px;margin-bottom:12px">데이터는 이 기기에만 저장돼요. 정기적으로 백업하세요.</p>
+  <div class="card"><h2>데이터</h2><p style="color:var(--mut);font-size:13px;margin-bottom:12px">데이터는 이 기기에만 저장돼요. 업데이트할 때는 자동으로 백업되고, 휴대폰을 바꿀 때는 백업 파일을 내보내 옮겨 주세요.</p>
     <div class="row"><button class="btn ghost" data-act="export">백업 내보내기</button>
     <button class="btn ghost" data-act="csv">엑셀용(CSV) 내보내기</button>
     <button class="btn ghost" data-act="import">백업 불러오기</button>
     <button class="btn danger" data-act="reset">전체 초기화</button></div>
-    <input type="file" id="file" accept=".json,application/json,text/plain,application/octet-stream" hidden></div>`;
+    <input type="file" id="file" accept=".json,application/json,text/plain,application/octet-stream" hidden>
+    ${snaps().length ? `<h2 style="margin:18px 0 4px">자동 백업</h2>${snaps().map((b, i) => `<div class="tlog"><div>${esc(new Date(b.at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }))}<br><small style="color:var(--mut)">${esc(b.why)} · v${esc(b.ver)}</small></div><button class="link" data-act="restore" data-v="${i}">되돌리기</button></div>`).join('')}
+    <p class="note">업데이트·초기화·불러오기 전 데이터를 앱 안에 최근 3개까지 보관해요. <button class="link" data-act="clearbak" style="font-size:12px">모두 지우기</button></p>` : ''}</div>`;
 }
 
 const VIEWS = { acct: viewAcct, dash: viewDash, input: viewInput, assets: viewAssets, settings: viewSettings };
@@ -732,14 +748,25 @@ function showUp(o) {
   const btn = $('#upbtn'); if (!btn) return;
   btn.disabled = installing; btn.textContent = upState.btn; $('#vmsg').textContent = upState.msg; $('#vbadge').textContent = '업데이트 가능';
 }
+// 앱을 지웠다 다시 깔아도 남도록 다운로드 폴더에도 백업 파일을 저장 (안드로이드 9 이하는 공유 창이 떠서 앱 안에만 보관)
+let filed = '';
+async function autoBackup() {
+  snap('업데이트 전');
+  const data = JSON.stringify(S, null, 1), os = (navigator.userAgent.match(/Android (\d+)/) || [])[1];
+  if (!NATIVE || !(os >= 10)) return false;
+  if (filed === data) return true;
+  try { await getPlugin().saveText({ name: `berich-auto-backup-${stamp()}.json`, text: data, mime: 'application/json' }); filed = data; return true; } catch { return false; }
+}
 async function nativeInstall(v) {
   installing = true; getPlugin();
-  showUp({ btn: '다운로드 중…', msg: `새 버전 v${v}을 내려받는 중이에요…` });
+  showUp({ btn: '백업 중…', msg: '업데이트 전에 데이터를 자동으로 백업하고 있어요…' });
   let h, msg;
   try {
+    const file = await autoBackup();
+    showUp({ btn: '다운로드 중…', msg: `새 버전 v${v}을 내려받는 중이에요…` });
     h = await apkPlugin.addListener('progress', e => { if (installing) showUp({ btn: e.percent + '%', msg: `새 버전 v${v} 다운로드 중… ${e.percent}%` }); });
     await apkPlugin.install({ url: APK_URL });
-    msg = '설치 화면이 뜨면 “설치(업데이트)”를 눌러 주세요.';
+    msg = '설치 화면이 뜨면 “설치(업데이트)”를 눌러 주세요. ' + (file ? '데이터는 다운로드 폴더에도 백업해 뒀어요.' : '데이터는 그대로 유지돼요.');
   } catch (err) {
     const m = String((err && err.message) || err);
     if (m.includes('permission')) msg = '설정 화면에서 “이 출처 허용”을 켠 뒤 돌아와 업데이트를 다시 눌러 주세요.';
@@ -752,7 +779,7 @@ async function nativeInstall(v) {
 async function checkUpdate() {
   const btn = $('#upbtn'), msg = $('#vmsg'), badge = $('#vbadge');
   if (btn.dataset.ready) { // 설치 완료된 새 버전 적용
-    btn.disabled = true; btn.textContent = '적용 중…';
+    btn.disabled = true; btn.textContent = '적용 중…'; snap('업데이트 전');
     const w = swReg && swReg.waiting;
     if (w) { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload()); w.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 4000); }
     else location.reload();
@@ -887,7 +914,14 @@ document.addEventListener('click', e => {
     case 'export': saveText(`berich-backup-${stamp()}.json`, JSON.stringify(S, null, 1), 'application/json'); return;
     case 'csv': saveText(`berich-${stamp()}.csv`, toCsv(), 'text/csv'); return;
     case 'import': return $('#file').click();
-    case 'reset': if (confirm('모든 데이터를 삭제합니다. 계속할까요?')) { S = norm(null); fixS(); save(); applyTheme(); toast('초기화했어요'); } else return; break;
+    case 'clearbak': if (!confirm('자동 백업을 모두 지울까요? 지금 데이터는 그대로예요.')) return; localStorage.removeItem(BAK); toast('자동 백업을 지웠어요'); break;
+    case 'restore': {
+      const b = snaps()[v]; if (!b || !confirm('지금 데이터를 이 자동 백업으로 바꿀까요? 지금 데이터도 자동 백업에 남아요.')) return;
+      const old = S; try { const d = norm(JSON.parse(b.data)); snap('되돌리기 전'); S = d; fixS(); } catch { return toast('이 백업은 읽을 수 없어요'); }
+      runTransfers(); if (!save()) { S = old; return toast('저장하지 못해 되돌리지 않았어요'); }
+      applyTheme(); toast('자동 백업으로 되돌렸어요'); break;
+    }
+    case 'reset': if (confirm('모든 데이터를 삭제합니다. 계속할까요? 지금 데이터는 자동 백업에 남아 되돌릴 수 있어요.')) { snap('초기화 전'); S = norm(null); fixS(); save(); applyTheme(); toast('초기화했어요'); } else return; break;
   }
   render();
   if (form) { // 연 폼이 화면 밖이면 보이게 이동
@@ -919,6 +953,7 @@ document.addEventListener('change', e => {
       if (!d || !Array.isArray(d.categories) || !d.months || typeof d.months !== 'object' || Array.isArray(d.months)) throw 0;
       const next = norm(d);
       if ((allKeys().length || S.accounts.length || S.goals.length || S.opening) && !confirm('지금 데이터를 지우고 백업 내용으로 바꿀까요?')) return;
+      snap('불러오기 전');
       const old = S; S = next; fixS(); const n = runTransfers();
       if (!save()) { S = old; return toast('저장하지 못해 백업을 불러오지 않았어요'); }
       applyTheme(); render(); toast('불러왔어요' + (n ? ` · 자동이체 ${n}건 반영` : ''));
