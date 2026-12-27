@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -16,6 +16,7 @@ const defaults = () => ({
     { id: 'leisure', name: '여가·쇼핑', type: 'expense', color: '#d55181' },
     { id: 'etc', name: '기타', type: 'expense', color: '#9085e9' },
   ],
+  transfers: [], tlog: [], // 자동이체와 반영 내역
   goals: [], // {id,name,target,due:'YYYY-MM',src:'net'|'acct'|계좌id}
   accounts: [], // {id,bank,name,kind,balance,rate,monthly,maturity,memo,color,hist:{'YYYY-MM':잔액}}
   months: {}, // 'YYYY-MM': { salary, other, amounts:{catId:number} }
@@ -31,7 +32,7 @@ const OLD_KIND = { checking: '#60a5fa', deposit: '#34d399', saving: '#22d3ee', i
 const fixS = () => {
   S.theme = Object.assign({}, THEME_DEF, S.theme || {});
   if (!Array.isArray(S.accounts)) S.accounts = [];
-  if (!Array.isArray(S.goals)) S.goals = [];
+  ['goals', 'transfers', 'tlog'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
   if (!S.pv) {
     const d = defaults().categories;
     S.categories.forEach(c => { if (OLD_CAT[c.id] === c.color) c.color = d.find(x => x.id === c.id).color; });
@@ -59,7 +60,7 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 const now = new Date();
 const ymOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-const U = { view: 'dash', period: 'month', ym: ymOf(now), chart: 'bar', mRange: 12, yRange: 5, aGran: 'month', aChart: 'area', inYm: ymOf(now), goal: null, bud: false };
+const U = { view: 'dash', period: 'month', ym: ymOf(now), chart: 'bar', mRange: 12, yRange: 5, aGran: 'month', aChart: 'area', inYm: ymOf(now), goal: null, bud: false, tr: null };
 const UNALLOC = { id: '_un', name: '미배정', color: '#74829c' };
 
 /* ───────── 계산 ───────── */
@@ -231,6 +232,8 @@ function goalInfo(g) {
   } else {
     const A = g.src === 'acct' ? S.accounts : S.accounts.filter(x => x.id === g.src);
     cur = A.reduce((s, x) => s + x.balance, 0); pace = A.reduce((s, x) => s + (x.monthly || 0), 0);
+    const T = S.transfers.filter(t => t.on && !trEnded(t));
+    if (g.src !== 'acct' && T.some(t => t.to === g.src)) pace = T.reduce((s, t) => s + (t.to === g.src ? t.amount : t.from === g.src ? -t.amount : 0), 0);
   }
   const left = Math.max(0, g.target - cur), p = Math.max(0, Math.min(100, pct(cur, g.target)));
   const eta = left && pace > 0 ? Math.ceil(left / pace) : null;
@@ -318,6 +321,65 @@ function accForm() {
     <div class="field"><label>색상</label><input type="color" data-acc="color" value="${x.color}" style="width:44px;height:34px;padding:0"></div>
   </div><div class="row" style="margin-top:12px"><button class="btn" data-act="saveacc">저장</button><button class="btn ghost" data-act="cancelacc">취소</button>${U.edit === 'new' ? '' : '<button class="btn danger" data-act="delacc">삭제</button>'}</div></div>`;
 }
+/* ───────── 자동이체 ───────── */
+// S.transfers: {id,from,to,amount,day,end:'YYYY-MM'|'',on,next:'YYYY-MM-DD'}  from/to: 계좌id 또는 'ext'(앱 밖)
+// S.tlog: 반영 내역 {id,date,from,to,amount}
+const dstr = d => ymOf(d) + '-' + String(d.getDate()).padStart(2, '0');
+function nextDate(day, after) { // after 다음에 오는 이체일. 짧은 달은 말일로 맞춤
+  let [y, m] = after.split('-').map(Number);
+  for (; ; m++) { const last = new Date(y, m, 0).getDate(), s = dstr(new Date(y, m - 1, Math.min(day, last))); if (s > after) return s; }
+}
+const accOf = id => S.accounts.find(x => x.id === id);
+const accName = id => { const x = accOf(id); return id === 'ext' ? '앱 밖' : x ? (`${x.bank} ${x.name}`).trim() : '삭제된 계좌'; };
+const dayT = d => d >= 31 ? '말일' : d + '일';
+const mdT = s => `${+s.slice(5, 7)}월 ${+s.slice(8)}일`;
+const trEnded = t => !!t.end && t.next.slice(0, 7) > t.end;
+function moveMoney(id, d, ym, undo) {
+  const x = accOf(id); if (!x) return;
+  x.balance += d; x.hist = x.hist || {};
+  if (undo) Object.keys(x.hist).forEach(k => { if (k >= ym) x.hist[k] += d; }); else x.hist[ym] = x.balance;
+}
+function runTransfers() { // 지난 이체일을 날짜 순서대로 빠짐없이 반영
+  const today = dstr(new Date()); let n = 0;
+  for (; ;) {
+    const t = S.transfers.filter(x => x.on && x.next <= today && !trEnded(x)).sort((p, q) => p.next < q.next ? -1 : 1)[0];
+    if (!t) break;
+    moveMoney(t.from, -t.amount, t.next.slice(0, 7)); moveMoney(t.to, t.amount, t.next.slice(0, 7));
+    S.tlog.unshift({ id: 'l' + Date.now() + '_' + n, date: t.next, from: t.from, to: t.to, amount: t.amount });
+    t.next = nextDate(t.day, t.next); n++;
+  }
+  if (n) { S.tlog = S.tlog.slice(0, 100); save(); }
+  return n;
+}
+const ava = id => { const x = accOf(id); return `<i class="ava" style="background:${x ? x.color : UNALLOC.color}">${x ? esc((x.bank || x.name || '?').slice(0, 1)) : '↗'}</i>`; };
+function trForm() {
+  const t = U.tr === 'new' ? { from: S.accounts[0].id, to: S.accounts[1] ? S.accounts[1].id : 'ext', amount: 0, day: 25, end: '' } : S.transfers.find(x => x.id === U.tr);
+  if (!t) return '';
+  const opt = cur => S.accounts.map(x => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''}>${esc(accName(x.id))}</option>`).join('') + `<option value="ext" ${cur === 'ext' ? 'selected' : ''}>앱 밖 (월급·카드값 등)</option>`;
+  return `<div class="form" style="margin-bottom:12px">
+    <div class="field"><label>보내는 통장</label><select class="sel" data-tr="from">${opt(t.from)}</select></div>
+    <div class="field"><label>받는 통장</label><select class="sel" data-tr="to">${opt(t.to)}</select></div>
+    <div class="field"><label>매달 금액</label><input inputmode="numeric" data-money data-tr="amount" value="${t.amount ? t.amount.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>
+    <div class="field"><label>이체일</label><select class="sel" data-tr="day">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${i + 1 === t.day ? 'selected' : ''}>매달 ${dayT(i + 1)}</option>`).join('')}</select></div>
+    <div class="field"><label>마지막 달 (선택)</label><input type="month" data-tr="end" value="${t.end || ''}"></div>
+    <div class="row"><button class="btn" data-act="savetr">저장</button><button class="btn ghost" data-act="canceltr">취소</button>${U.tr === 'new' ? '' : '<button class="btn danger" data-act="deltr">삭제</button>'}</div></div>`;
+}
+function trCard() {
+  const T = [...S.transfers].sort((p, q) => p.next < q.next ? -1 : 1), live = T.filter(t => t.on && !trEnded(t));
+  const rows = T.map(t => {
+    const src = accOf(t.from), end = trEnded(t), low = t.on && !end && src && src.balance < t.amount;
+    return `<div class="tr ${t.on && !end ? '' : 'off'}"><div class="trb" data-act="edittr" data-v="${t.id}">
+      <div class="trf">${ava(t.from)}<div class="trl"><b class="num amt">${won(t.amount)}</b><span></span></div>${ava(t.to)}</div>
+      <p>${esc(accName(t.from))} → ${esc(accName(t.to))}</p>
+      <small>매달 ${dayT(t.day)} · ${end ? '종료됨' : t.on ? `다음 ${mdT(t.next)}` : '멈춤'}${t.end && !end ? ` · ${ymLabel(t.end)}까지` : ''}</small>${low ? '<span class="st warn">! 잔액 부족</span>' : ''}</div>
+      <button class="tg" role="switch" aria-checked="${!!t.on}" aria-label="자동이체 켜기/끄기" data-act="togtr" data-v="${t.id}"><i></i></button></div>`;
+  }).join('');
+  const log = S.tlog.length ? `<details class="tbl"><summary>최근 반영 내역</summary>${S.tlog.slice(0, 12).map(l => `<div class="tlog"><span>${mdT(l.date)}</span><div>${esc(accName(l.from))} → ${esc(accName(l.to))}<br><b class="num amt">${won(l.amount)}</b></div><button class="link" data-act="undotr" data-v="${l.id}">되돌리기</button></div>`).join('')}</details>` : '';
+  return `<div class="card"><div class="ch"><h2>자동이체</h2>${U.tr || !S.accounts.length ? '' : '<button class="link" data-act="newtr">+ 이체 추가</button>'}</div>
+    ${U.tr ? trForm() : ''}${live.length ? `<p class="trs">매달 ${live.length}건 · 총 ${amt(live.reduce((s, t) => s + t.amount, 0))}</p>` : ''}${rows || (U.tr ? '' : `<div class="empty sm">${S.accounts.length ? '매달 통장에서 통장으로 옮기는 금액을 정해 두면<br>이체일에 잔액이 자동으로 바뀌어요.' : '계좌를 먼저 추가하면 자동이체를 정할 수 있어요.'}</div>`)}${log}
+    <p class="note">앱 안의 잔액만 바뀌고, 실제 은행 이체는 일어나지 않아요.</p></div>`;
+}
+
 function viewAcct() {
   const A = S.accounts, tot = A.reduce((s, x) => s + x.balance, 0), ym = ymOf(now);
   const sumK = ks => A.filter(x => ks.includes(x.kind)).reduce((s, x) => s + x.balance, 0);
@@ -350,6 +412,7 @@ function viewAcct() {
     ${kpi('target', '연금·기타', sumK(['pension', 'etc']), pctS(pct(sumK(['pension', 'etc']), tot)))}
   </div>
   ${U.edit ? accForm() : '<div class="row" style="margin-bottom:14px"><button class="btn" data-act="newacc">+ 계좌 추가</button></div>'}
+  ${trCard()}
   <div class="card"><h2>계좌 그래프</h2>${chips([['kind', '종류별'], ['bank', '은행별'], ['acct', '계좌별'], ['trend', '추이']], U.aview, 'aview')}<div class="chart">${main}</div></div>
   <div class="card"><h2>내 계좌 목록 · 눌러서 수정</h2>${list || '<div class="empty">계좌가 없어요.</div>'}</div>`;
 }
@@ -531,7 +594,7 @@ function countUp(el) {
   requestAnimationFrame(f);
 }
 let lastW = innerWidth;
-addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (U.view !== 'input' && !U.edit && !U.goal && !U.bud) render(); } });
+addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (U.view !== 'input' && !U.edit && !U.goal && !U.bud && !U.tr) render(); } });
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); }
 
 /* ───────── 업데이트 ───────── */
@@ -614,7 +677,7 @@ const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0');
 const num = v => { const n = parseInt(String(v).replace(/[^\d-]/g, ''), 10); return isFinite(n) ? n : 0; };
 document.addEventListener('click', e => {
   const nav = e.target.closest('#nav button');
-  if (nav) { U.view = nav.dataset.view; U.goal = null; U.bud = false; U.edit = null; render(true); scrollTo(0, 0); return; }
+  if (nav) { U.view = nav.dataset.view; U.goal = null; U.bud = false; U.edit = null; U.tr = null; render(true); scrollTo(0, 0); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const v = b.dataset.v, act = b.dataset.act;
   switch (act) {
@@ -637,6 +700,26 @@ document.addEventListener('click', e => {
       if (U.goal === 'new') S.goals.push({ id: 'g' + Date.now(), ...o }); else Object.assign(S.goals.find(x => x.id === U.goal), o);
       U.goal = null; save(); toast('저장했어요'); break;
     }
+    case 'newtr': U.tr = 'new'; break;
+    case 'edittr': U.tr = v; break;
+    case 'canceltr': U.tr = null; break;
+    case 'deltr': if (!confirm('이 자동이체를 삭제할까요? 이미 반영된 잔액은 그대로예요.')) return; S.transfers = S.transfers.filter(t => t.id !== U.tr); U.tr = null; save(); break;
+    case 'togtr': { const t = S.transfers.find(x => x.id === v); t.on = !t.on; if (t.on) t.next = nextDate(t.day, dstr(new Date())); save(); break; }
+    case 'undotr': {
+      const l = S.tlog.find(x => x.id === v); if (!confirm(`${mdT(l.date)} 이체 ${won(l.amount)}을 되돌릴까요?`)) return;
+      moveMoney(l.from, l.amount, l.date.slice(0, 7), true); moveMoney(l.to, -l.amount, l.date.slice(0, 7), true);
+      S.tlog = S.tlog.filter(x => x !== l); save(); toast('되돌렸어요'); break;
+    }
+    case 'savetr': {
+      const g = f => $('[data-tr="' + f + '"]').value, o = { from: g('from'), to: g('to'), amount: num(g('amount')), day: +g('day'), end: g('end') };
+      if (o.from === o.to) return toast('보내는 통장과 받는 통장이 같아요');
+      if (o.amount <= 0) return toast('금액을 입력해 주세요');
+      const old = S.transfers.find(x => x.id === U.tr), today = dstr(new Date());
+      if (!old || old.day !== o.day) o.next = nextDate(o.day, today);
+      if (o.end && o.end < (o.next || old.next).slice(0, 7)) return toast('마지막 달이 다음 이체일보다 빨라요');
+      if (old) Object.assign(old, o); else S.transfers.push({ id: 't' + Date.now(), on: true, ...o });
+      U.tr = null; save(); toast(`저장했어요. 다음 이체는 ${mdT(o.next || old.next)}`); break;
+    }
     case 'editbud': U.bud = true; break;
     case 'cancelbud': U.bud = false; break;
     case 'savebud': document.querySelectorAll('[data-bud]').forEach(i => { S.categories.find(c => c.id === i.dataset.bud).budget = Math.max(0, num(i.value)); }); U.bud = false; save(); toast('저장했어요'); break;
@@ -644,7 +727,7 @@ document.addEventListener('click', e => {
     case 'newacc': U.edit = 'new'; break;
     case 'edit': U.edit = v; break;
     case 'cancelacc': U.edit = null; break;
-    case 'delacc': if (!confirm('이 계좌를 삭제할까요?')) return; S.accounts = S.accounts.filter(y => y.id !== U.edit); S.goals.forEach(g => { if (g.src === U.edit) g.src = 'acct'; }); U.edit = null; save(); break;
+    case 'delacc': { const used = S.transfers.filter(t => t.from === U.edit || t.to === U.edit).length; if (!confirm('이 계좌를 삭제할까요?' + (used ? ` 연결된 자동이체 ${used}건도 함께 삭제돼요.` : ''))) return; } S.transfers = S.transfers.filter(t => t.from !== U.edit && t.to !== U.edit); S.accounts = S.accounts.filter(y => y.id !== U.edit); S.goals.forEach(g => { if (g.src === U.edit) g.src = 'acct'; }); U.edit = null; save(); break;
     case 'saveacc': {
       const g = f => $('[data-acc="' + f + '"]').value, bal = num(g('balance'));
       if (!g('bank').trim() && !g('name').trim()) return toast('은행이나 상품명을 입력해 주세요');
@@ -687,11 +770,15 @@ document.addEventListener('change', e => {
   else if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
   else if (t.dataset.cat !== undefined) { S.categories[t.dataset.cat][t.dataset.f] = t.value || '항목'; save(); toast('저장됨'); }
   else if (t.id === 'file' && t.files[0]) {
-    t.files[0].text().then(txt => { const d = JSON.parse(txt); if (!Array.isArray(d.categories) || typeof d.months !== 'object') throw 0; S = d; fixS(); save(); applyTheme(); render(); toast('불러왔어요'); }).catch(() => toast('올바른 백업 파일이 아니에요'));
+    t.files[0].text().then(txt => { const d = JSON.parse(txt); if (!Array.isArray(d.categories) || typeof d.months !== 'object') throw 0; S = d; fixS(); runTransfers(); save(); applyTheme(); render(); toast('불러왔어요'); }).catch(() => toast('올바른 백업 파일이 아니에요'));
   }
 });
 
+const applied = runTransfers();
 render(true);
+if (applied) toast(`자동이체 ${applied}건을 잔액에 반영했어요`);
+// 앱을 켜 둔 채 날짜가 바뀌면 새로 불러와 오늘 날짜와 이체를 반영
+document.addEventListener('visibilitychange', () => { if (!document.hidden && dstr(new Date()) !== dstr(now) && !U.edit && !U.goal && !U.bud && !U.tr) location.reload(); });
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
 }
