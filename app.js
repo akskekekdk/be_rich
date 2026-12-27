@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -44,7 +44,7 @@ function norm(d) {
   const has = id => id === 'ext' || d.accounts.some(x => x.id === id);
   d.transfers = list(d.transfers).map(t => ({ ...t, id: sid(t.id), from: sid(t.from), to: sid(t.to), amount: n(t.amount), day: Math.min(31, Math.max(1, Math.round(n(t.day)) || 1)), end: isYm(t.end) ? t.end : '', on: !!t.on }))
     .filter(t => has(t.from) && has(t.to) && t.from !== t.to && t.amount > 0).map(t => ({ ...t, next: isYmd(t.next) ? t.next : nextDate(t.day, dstr(new Date())) }));
-  d.tlog = list(d.tlog).filter(l => isYmd(l.date)).map(l => ({ ...l, id: sid(l.id), from: sid(l.from), to: sid(l.to), amount: n(l.amount) }));
+  d.tlog = list(d.tlog).filter(l => isYmd(l.date)).map(l => ({ ...l, id: sid(l.id), tid: sid(l.tid), from: sid(l.from), to: sid(l.to), amount: n(l.amount) }));
   d.goals = list(d.goals).map(g => ({ ...g, id: sid(g.id), name: str(g.name), target: n(g.target), due: isYm(g.due) ? g.due : '', src: g.src === 'net' || (g.src !== 'ext' && has(sid(g.src))) ? sid(g.src) : 'acct' }));
   d.netSrc = d.netSrc === 'calc' ? 'calc' : 'acct';
   const t = obj(d.theme);
@@ -379,14 +379,14 @@ const dayT = d => d >= 31 ? '말일' : d + '일';
 const mdT = s => `${+s.slice(5, 7)}월 ${+s.slice(8)}일`;
 const trEnded = t => !!t.end && t.next.slice(0, 7) > t.end;
 const isInv = x => ['invest', 'pension'].includes(x.kind);
-// 잔액과 ym 이후의 월별 기록을 함께 옮김. 투자 원금을 적어 둔 계좌는 입출금이 수익·손실로 보이지 않게 원금도 조정하고 그 변화량을 돌려줌
+// 잔액과 ym 이후의 월별 기록을 함께 옮김. 투자 원금을 적어 두었거나 0원에서 시작한 투자 계좌는 입출금이 수익·손실로 보이지 않게 원금도 조정하고 그 변화량을 돌려줌
 function moveMoney(id, d, ym, dc) {
   const x = accOf(id); if (!x) return 0;
   const before = x.balance; x.hist = x.hist || {};
   if (!(ym in x.hist)) x.hist[ym] = Object.keys(x.hist).some(k => k < ym) ? balAt(x, ym) : before;
   Object.keys(x.hist).forEach(k => { if (k >= ym) x.hist[k] += d; });
   x.balance += d;
-  if (dc === undefined) dc = !(x.cost > 0 && isInv(x)) ? 0 : d > 0 ? d : before > 0 ? Math.max(-x.cost, Math.round(x.cost * d / before)) : 0;
+  if (dc === undefined) dc = !isInv(x) || !(x.cost > 0 || (before === 0 && d > 0)) ? 0 : d > 0 ? d : before > 0 ? Math.max(-x.cost, Math.round(x.cost * d / before)) : 0;
   x.cost = Math.max(0, (x.cost || 0) + dc);
   return dc;
 }
@@ -396,7 +396,7 @@ function runTransfers() { // 지난 이체일을 날짜 순서대로 빠짐없�
     const t = S.transfers.filter(x => x.on && x.next <= today && !trEnded(x)).sort((p, q) => p.next.localeCompare(q.next))[0];
     if (!t) break;
     const cf = moveMoney(t.from, -t.amount, t.next.slice(0, 7)), ct = moveMoney(t.to, t.amount, t.next.slice(0, 7));
-    S.tlog.unshift({ id: 'l' + Date.now() + '_' + n, date: t.next, from: t.from, to: t.to, amount: t.amount, cf, ct });
+    S.tlog.unshift({ id: 'l' + Date.now() + '_' + n, tid: t.id, date: t.next, from: t.from, to: t.to, amount: t.amount, cf, ct });
     t.last = t.next; t.next = nextDate(t.day, t.next); n++;
   }
   if (n) { S.tlog = S.tlog.slice(0, 100); save(); }
@@ -817,7 +817,9 @@ document.addEventListener('click', e => {
       const gone = [l.from, l.to].some(id => id !== 'ext' && !accOf(id));
       if (!confirm(`${mdT(l.date)} 이체 ${won(l.amount)}을 되돌릴까요?` + (gone ? ' 삭제된 계좌 쪽은 되돌릴 수 없어요.' : ''))) return;
       moveMoney(l.from, l.amount, l.date.slice(0, 7), -(l.cf || 0)); moveMoney(l.to, -l.amount, l.date.slice(0, 7), -(l.ct || 0));
-      S.tlog = S.tlog.filter(x => x !== l); save(); toast('되돌렸어요'); break;
+      S.tlog = S.tlog.filter(x => x !== l);
+      const lt = S.transfers.find(t => t.id === l.tid); if (lt && lt.last === l.date) lt.last = ''; // 되돌린 달은 이체일을 미루면 다시 이체할 수 있게 함
+      save(); toast('되돌렸어요'); break;
     }
     case 'savetr': {
       const g = f => $('[data-tr="' + f + '"]').value, o = { from: g('from'), to: g('to'), amount: num(g('amount')), day: +g('day'), end: g('end').trim() };
