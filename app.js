@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.2.3';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,24 +28,31 @@ const PRESETS = [['#22d3ee', '#a3e635', '시티'], ['#a78bfa', '#f472b6', '네�
 // 예전 기본색(서로 구분이 어려운 조합)을 그대로 쓰던 항목만 새 기본색으로 바꿈. 직접 고른 색은 유지
 const OLD_CAT = { saving: '#22d3ee', stock: '#a78bfa', fixed: '#f59e0b', living: '#34d399', leisure: '#f472b6', etc: '#60a5fa' };
 const OLD_KIND = { checking: '#60a5fa', deposit: '#34d399', saving: '#22d3ee', invest: '#a78bfa', pension: '#f59e0b', cash: '#94a3b8', etc: '#f472b6' };
+const MAX = 999999999999999;
 const isYm = v => /^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(v);
-const isYmd = v => /^(19|20)\d\d-(0[1-9]|1[0-2])-\d\d$/.test(v);
+const isYmd = v => /^(19|20)\d\d-(0[1-9]|1[0-2])-\d\d$/.test(v) && +v.slice(8) >= 1 && +v.slice(8) <= new Date(+v.slice(0, 4), +v.slice(5, 7), 0).getDate();
 // 저장 데이터나 백업에 빠지거나 잘못된 값이 있어도 화면이 멈추지 않게 정리
 function norm(d) {
   const base = defaults(), obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
-  const n = v => { v = Number(v); return isFinite(v) ? v : 0; }, str = v => v == null ? '' : String(v);
+  const n = v => { v = typeof v === 'string' ? Number(v.replace(/[,\s원]/g, '')) : typeof v === 'number' ? v : 0; return isFinite(v) ? Math.max(-MAX, Math.min(MAX, v)) : 0; }, str = v => v == null ? '' : String(v);
   const sid = v => str(v).replace(/[^\w-]/g, ''), col = (c, f) => /^#[0-9a-f]{6}$/i.test(c) ? c : f;
   const map = (o, key, f) => Object.fromEntries(Object.entries(obj(o)).filter(([k]) => key(k)).map(([k, v]) => [sid(k), f(v)]));
+  // id가 비었거나 겹치면 새로 붙여 서로 섞이지 않게 함
+  const uniq = (a, p) => { const seen = new Set(['', '__proto__', 'ext', 'net', 'acct', 'new']); a.forEach((x, i) => { if (seen.has(x.id)) x.id = p + Date.now() + '_' + i; seen.add(x.id); }); return a; };
   d = { ...base, ...obj(d) }; d.opening = n(d.opening);
   d.categories = (Array.isArray(d.categories) ? list(d.categories) : base.categories).map(c => ({ ...c, id: sid(c.id), name: str(c.name) || '항목', type: c.type === 'asset' ? 'asset' : 'expense', color: col(c.color, '#94a3b8'), budget: Math.max(0, n(c.budget)) }));
+  uniq(d.categories, 'c');
   d.months = map(d.months, isYm, m => ({ ...obj(m), salary: n(obj(m).salary), other: n(obj(m).other), amounts: map(obj(m).amounts, () => true, n), memo: str(obj(m).memo) }));
   d.accounts = list(d.accounts).map(x => ({ ...x, id: sid(x.id), bank: str(x.bank), name: str(x.name), kind: kindOf(x.kind)[0], balance: n(x.balance), cost: n(x.cost), rate: n(x.rate), monthly: n(x.monthly), maturity: isYmd(x.maturity) ? x.maturity : '', memo: str(x.memo), color: col(x.color, kindOf(x.kind)[2]), hist: map(x.hist, isYm, n) }));
+  uniq(d.accounts, 'a');
+  d.accounts.forEach(x => { if (!Object.keys(x.hist).length) x.hist[ymOf(new Date())] = x.balance; });
   const has = id => id === 'ext' || d.accounts.some(x => x.id === id);
   d.transfers = list(d.transfers).map(t => ({ ...t, id: sid(t.id), from: sid(t.from), to: sid(t.to), amount: n(t.amount), day: Math.min(31, Math.max(1, Math.round(n(t.day)) || 1)), end: isYm(t.end) ? t.end : '', on: !!t.on }))
     .filter(t => has(t.from) && has(t.to) && t.from !== t.to && t.amount > 0).map(t => ({ ...t, next: isYmd(t.next) ? t.next : nextDate(t.day, dstr(new Date())) }));
   d.tlog = list(d.tlog).filter(l => isYmd(l.date)).map(l => ({ ...l, id: sid(l.id), tid: sid(l.tid), from: sid(l.from), to: sid(l.to), amount: n(l.amount) }));
   d.goals = list(d.goals).map(g => ({ ...g, id: sid(g.id), name: str(g.name), target: n(g.target), due: isYm(g.due) ? g.due : '', src: g.src === 'net' || (g.src !== 'ext' && has(sid(g.src))) ? sid(g.src) : 'acct' }));
+  uniq(d.transfers, 't'); uniq(d.tlog, 'l'); uniq(d.goals, 'g');
   d.netSrc = d.netSrc === 'calc' ? 'calc' : 'acct';
   const t = obj(d.theme);
   d.theme = { mode: ['dark', 'light', 'auto'].includes(t.mode) ? t.mode : THEME_DEF.mode, acc: col(t.acc, THEME_DEF.acc), acc2: col(t.acc2, THEME_DEF.acc2), pad: t.pad === undefined ? THEME_DEF.pad : Math.min(64, Math.max(0, n(t.pad))) };
@@ -82,8 +89,8 @@ function applyTheme() {
 applyTheme();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.theme.mode === 'auto') { applyTheme(); render(); } });
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); save.err = false; }
-  catch (e) { if (!save.err) alert('저장 공간이 부족하거나 저장이 막혀 있어 변경 내용을 저장하지 못했어요. 설정에서 백업을 내보내 주세요.'); save.err = true; }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); save.err = false; return true; }
+  catch (e) { if (!save.err) alert('저장 공간이 부족하거나 저장이 막혀 있어 변경 내용을 저장하지 못했어요. 설정에서 백업을 내보내 주세요.'); save.err = true; return false; }
 }
 
 let now = new Date();
@@ -642,7 +649,10 @@ const VIEWS = { acct: viewAcct, dash: viewDash, input: viewInput, assets: viewAs
 function keepUi(m) {
   const at = render.at; if (!at || at.view !== U.view) return () => {};
   const cur = { acc: U.edit, goal: U.goal, tr: U.tr, bud: U.bud }, vals = [];
-  Object.keys(cur).forEach(f => { if (cur[f] && cur[f] === at[f]) m.querySelectorAll(`[data-${f}]`).forEach(i => vals.push([`[data-${f}="${i.dataset[f]}"]`, i.value])); });
+  Object.keys(cur).forEach(f => { if (cur[f] && cur[f] === at[f]) m.querySelectorAll(`[data-${f}]`).forEach(i => { // 직접 고친 칸만 유지하고, 손대지 않은 칸은 최신 값으로 보여 줌
+    const o = i.options ? ([...i.options].find(x => x.defaultSelected) || i.options[0] || {}).value : i.defaultValue;
+    if (i.value !== o) vals.push([`[data-${f}="${i.dataset[f]}"]`, i.value]);
+  }); });
   const each = (q, f) => [...m.querySelectorAll(q)].map(f), sc = each('.chips', x => x.scrollLeft), dt = each('details', x => x.open);
   const a = document.activeElement, foc = a && m.contains(a) && a.dataset.act ? `[data-act="${a.dataset.act}"]` + (a.dataset.v !== undefined ? `[data-v="${a.dataset.v}"]` : '') : '';
   return () => {
@@ -761,7 +771,7 @@ async function checkUpdate() {
 /* ───────── 이벤트 ───────── */
 const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return ymOf(d) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()); };
 const num = v => { // 소수점 아래는 버리고, 맨 앞의 -만 부호로 인정
-  const t = String(v).split('.')[0], n = Math.min(999999999999999, +t.replace(/\D/g, '') || 0);
+  const t = String(v).split('.')[0], n = Math.min(MAX, +t.replace(/\D/g, '') || 0);
   return n && /^\D*[-−]/.test(t) ? -n : n;
 };
 function moneyInput(el) { // 천 단위 쉼표를 넣으면서 커서 위치를 유지
@@ -859,7 +869,7 @@ document.addEventListener('click', e => {
     case 'export': saveText(`berich-backup-${stamp()}.json`, JSON.stringify(S, null, 1), 'application/json'); return;
     case 'csv': saveText(`berich-${stamp()}.csv`, toCsv(), 'text/csv'); return;
     case 'import': return $('#file').click();
-    case 'reset': if (confirm('모든 데이터를 삭제합니다. 계속할까요?')) { S = defaults(); fixS(); save(); applyTheme(); toast('초기화했어요'); } else return; break;
+    case 'reset': if (confirm('모든 데이터를 삭제합니다. 계속할까요?')) { S = norm(null); fixS(); save(); applyTheme(); toast('초기화했어요'); } else return; break;
   }
   render();
   if (act === 'edit' || act === 'editgoal') scrollTo(0, 0);
@@ -881,14 +891,16 @@ document.addEventListener('change', e => {
   if (t.dataset.acc === 'kind') { const c = $('[data-acc="color"]'); if (c) c.value = kindOf(t.value)[2]; }
   else if (t.dataset.theme) { save(); render(); }
   else if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
-  else if (t.dataset.cat !== undefined) { const x = t.value.trim() || '항목'; S.categories[t.dataset.cat][t.dataset.f] = x; if (t.value !== x) t.value = x; save(); toast('저장됨'); }
+  else if (t.dataset.cat !== undefined) { const x = t.value.trim() || '항목'; if (!S.categories[t.dataset.cat]) return; S.categories[t.dataset.cat][t.dataset.f] = x; if (t.value !== x) t.value = x; save(); toast('저장됨'); }
   else if (t.id === 'file' && t.files[0]) {
     t.files[0].text().then(txt => {
       const d = JSON.parse(txt);
       if (!d || !Array.isArray(d.categories) || !d.months || typeof d.months !== 'object' || Array.isArray(d.months)) throw 0;
       const next = norm(d);
       if ((allKeys().length || S.accounts.length || S.goals.length || S.opening) && !confirm('지금 데이터를 지우고 백업 내용으로 바꿀까요?')) return;
-      S = next; fixS(); const n = runTransfers(); save(); applyTheme(); render(); toast('불러왔어요' + (n ? ` · 자동이체 ${n}건 반영` : ''));
+      const old = S; S = next; fixS(); const n = runTransfers();
+      if (!save()) { S = old; return toast('저장하지 못해 백업을 불러오지 않았어요'); }
+      applyTheme(); render(); toast('불러왔어요' + (n ? ` · 자동이체 ${n}건 반영` : ''));
     }).catch(() => toast('올바른 백업 파일이 아니에요')).finally(() => { t.value = ''; });
   }
 });
@@ -906,7 +918,11 @@ function rollover() {
 document.addEventListener('visibilitychange', rollover);
 setInterval(rollover, 30000);
 // 다른 탭에서 바꾼 내용을 받아 와 서로 덮어쓰지 않게 함
-addEventListener('storage', e => { if (e.key === KEY || e.key === null) { S = load(); fixS(); applyTheme(); render(); } });
+addEventListener('storage', e => { if (e.key === KEY || e.key === null) {
+  S = load(); fixS();
+  if (U.view === 'settings' && isTyping()) document.activeElement.blur(); // 적던 값은 새 데이터 위에 저장
+  applyTheme(); render();
+} });
 // 눌러서 여는 카드도 키보드로 열 수 있게 함
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('div[role=button]')) { e.preventDefault(); e.target.click(); } });
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
