@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.2.4';
+const APP_VERSION = '1.2.5';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,14 +28,14 @@ const PRESETS = [['#22d3ee', '#a3e635', '시티'], ['#a78bfa', '#f472b6', '네�
 // 예전 기본색(서로 구분이 어려운 조합)을 그대로 쓰던 항목만 새 기본색으로 바꿈. 직접 고른 색은 유지
 const OLD_CAT = { saving: '#22d3ee', stock: '#a78bfa', fixed: '#f59e0b', living: '#34d399', leisure: '#f472b6', etc: '#60a5fa' };
 const OLD_KIND = { checking: '#60a5fa', deposit: '#34d399', saving: '#22d3ee', invest: '#a78bfa', pension: '#f59e0b', cash: '#94a3b8', etc: '#f472b6' };
-const MAX = 999999999999999;
+const MAX = 999999999999999, SAFE = Number.MAX_SAFE_INTEGER; // 직접 입력 한도, 이체가 쌓여도 정확한 한도
 const isYm = v => /^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(v);
 const isYmd = v => /^(19|20)\d\d-(0[1-9]|1[0-2])-\d\d$/.test(v) && +v.slice(8) >= 1 && +v.slice(8) <= new Date(+v.slice(0, 4), +v.slice(5, 7), 0).getDate();
 // 저장 데이터나 백업에 빠지거나 잘못된 값이 있어도 화면이 멈추지 않게 정리
 function norm(d) {
   const base = defaults(), obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
-  const n = v => { v = typeof v === 'string' ? Number(v.replace(/[,\s원]/g, '')) : typeof v === 'number' ? v : 0; return isFinite(v) ? Math.max(-MAX, Math.min(MAX, v)) : 0; }, str = v => v == null ? '' : String(v);
+  const n = v => { v = typeof v === 'string' ? Number(v.replace(/[,\s원]/g, '')) : typeof v === 'number' ? v : 0; return isFinite(v) ? Math.max(-SAFE, Math.min(SAFE, v)) : 0; }, str = v => v == null ? '' : String(v);
   const sid = v => str(v).replace(/[^\w-]/g, ''), col = (c, f) => /^#[0-9a-f]{6}$/i.test(c) ? c : f;
   const map = (o, key, f) => Object.fromEntries(Object.entries(obj(o)).filter(([k]) => key(k)).map(([k, v]) => [sid(k), f(v)]));
   // id가 비었거나 겹치면 새로 붙여 서로 섞이지 않게 함
@@ -682,6 +682,7 @@ function render(enter) {
   m.classList.toggle('enter', !!enter);
   document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.view === U.view; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   if (U.view === 'input') updateRemain();
+  if (U.view === 'settings' && upState) showUp();
   if (enter && !matchMedia('(prefers-reduced-motion: reduce)').matches) countUp(m.querySelector('[data-n]'));
 }
 function countUp(el) {
@@ -724,22 +725,29 @@ function toCsv() {
   allKeys().forEach(k => { const m = S.months[k], a = agg([k]); rows.push([k, m.salary || 0, m.other || 0, ...S.categories.map(c => a.by[c.id]), a.unalloc, m.memo]); });
   return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
 }
-let installing = false;
-async function nativeInstall(v, btn, msg) {
-  installing = true;
-  getPlugin();
-  btn.disabled = true; btn.textContent = '다운로드 중…'; msg.textContent = `새 버전 v${v}을 내려받는 중이에요…`;
-  let h;
+let installing = false, upState = null;
+// 내려받는 동안 화면이 다시 그려지거나 다른 탭에 다녀와도 진행 상태와 결과를 보여 줌
+function showUp(o) {
+  upState = { ...upState, ...o };
+  const btn = $('#upbtn'); if (!btn) return;
+  btn.disabled = installing; btn.textContent = upState.btn; $('#vmsg').textContent = upState.msg; $('#vbadge').textContent = '업데이트 가능';
+}
+async function nativeInstall(v) {
+  installing = true; getPlugin();
+  showUp({ btn: '다운로드 중…', msg: `새 버전 v${v}을 내려받는 중이에요…` });
+  let h, msg;
   try {
-    h = await apkPlugin.addListener('progress', e => { btn.textContent = e.percent + '%'; msg.textContent = `새 버전 v${v} 다운로드 중… ${e.percent}%`; });
+    h = await apkPlugin.addListener('progress', e => { if (installing) showUp({ btn: e.percent + '%', msg: `새 버전 v${v} 다운로드 중… ${e.percent}%` }); });
     await apkPlugin.install({ url: APK_URL });
-    msg.textContent = '설치 화면이 뜨면 “설치(업데이트)”를 눌러 주세요.';
+    msg = '설치 화면이 뜨면 “설치(업데이트)”를 눌러 주세요.';
   } catch (err) {
     const m = String((err && err.message) || err);
-    if (m.includes('permission')) msg.textContent = '설정 화면에서 “이 출처 허용”을 켠 뒤 돌아와 업데이트를 다시 눌러 주세요.';
-    else if (m.includes('not implemented') || m.includes('UNIMPLEMENTED') || !apkPlugin) { location.href = APK_URL; return; }
-    else msg.textContent = '다운로드에 실패했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. (' + m + ')';
-  } finally { installing = false; if (h) h.remove(); btn.disabled = false; btn.textContent = '업데이트 확인'; }
+    if (m.includes('permission')) msg = '설정 화면에서 “이 출처 허용”을 켠 뒤 돌아와 업데이트를 다시 눌러 주세요.';
+    else if (m.includes('not implemented') || m.includes('UNIMPLEMENTED') || !apkPlugin) { msg = '브라우저에서 새 버전을 내려받아 설치해 주세요.'; location.href = APK_URL; }
+    else msg = '다운로드에 실패했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. (' + m + ')';
+  } finally { installing = false; if (h) h.remove(); }
+  showUp({ btn: '업데이트 확인', msg });
+  if (U.view !== 'settings') toast(msg);
 }
 async function checkUpdate() {
   const btn = $('#upbtn'), msg = $('#vmsg'), badge = $('#vbadge');
@@ -751,6 +759,7 @@ async function checkUpdate() {
     return;
   }
   if (installing) return toast('새 버전을 이미 내려받는 중이에요');
+  upState = null;
   btn.disabled = true; btn.textContent = '확인 중…';
   try {
     if (NATIVE) { // 앱(APK) 안: 최신 릴리스와 비교 후 바로 내려받아 설치 화면 띄우기
@@ -760,7 +769,7 @@ async function checkUpdate() {
       const v = String(rel.tag_name || '').replace(/^v/, '');
       if (!newer(v, APP_VERSION)) { msg.textContent = '최신 버전을 사용 중이에요.'; badge.textContent = '최신'; btn.textContent = '업데이트 확인'; btn.disabled = false; return; }
       badge.textContent = '업데이트 가능';
-      return nativeInstall(v, btn, msg);
+      return nativeInstall(v);
     }
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
@@ -863,7 +872,7 @@ document.addEventListener('click', e => {
     case 'saveacc': {
       const g = f => $('[data-acc="' + f + '"]').value, bal = num(g('balance'));
       if (!g('bank').trim() && !g('name').trim()) return toast('은행이나 상품명을 입력해 주세요');
-      const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, cost: Math.max(0, num(g('cost'))), rate: parseFloat(g('rate')) || 0, monthly: Math.max(0, num(g('monthly'))), maturity: g('maturity'), memo: g('memo').trim(), color: g('color') };
+      const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, cost: Math.max(0, num(g('cost'))), rate: Math.max(0, Math.min(999, parseFloat(g('rate').replace(',', '.')) || 0)), monthly: Math.max(0, num(g('monthly'))), maturity: g('maturity'), memo: g('memo').trim(), color: g('color') };
       let ac; if (U.edit === 'new') { ac = { id: 'a' + Date.now(), hist: {}, ...o }; S.accounts.push(ac); } else { ac = S.accounts.find(y => y.id === U.edit); Object.assign(ac, o); }
       ac.hist = ac.hist || {}; ac.hist[ymOf(new Date())] = bal; U.edit = null; save(); toast('저장했어요'); break;
     }
