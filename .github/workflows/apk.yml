@@ -42,6 +42,14 @@ jobs:
           mkdir -p $D/java/com/berich/app
           cp android-wrapper/native/*.java $D/java/com/berich/app/
           cp android-wrapper/native/file_paths.xml $D/res/xml/file_paths.xml
+          cp -r android-wrapper/native/res/. $D/res/
+          python3 - "$D/AndroidManifest.xml" <<'PY'
+          import sys
+          p = sys.argv[1]; s = open(p, encoding='utf-8').read()
+          r = open('android-wrapper/native/widget_receivers.xml', encoding='utf-8').read()
+          assert s.count('</application>') == 1
+          open(p, 'w', encoding='utf-8').write(s.replace('</application>', r + '    </application>'))
+          PY
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>#' $D/AndroidManifest.xml
           VER=$(node -p "require('./version.json').version")
           G=android-wrapper/android/app/build.gradle

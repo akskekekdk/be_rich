@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_total">총 자산 카드</string>
+    <string name="widget_total_desc">총 자산과 최근 추이</string>
+    <string name="widget_pill">총 자산 알약</string>
+    <string name="widget_pill_desc">한 줄로 보는 총 자산</string>
+    <string name="widget_flower">총 자산 꽃</string>
+    <string name="widget_flower_desc">꽃 모양 총 자산</string>
+    <string name="widget_budget">남은 예산</string>
+    <string name="widget_budget_desc">이번 달 남은 예산을 원형으로</string>
+    <string name="widget_goal">목표 달성률</string>
+    <string name="widget_goal_desc">육각형으로 보는 목표 달성률</string>
+    <string name="widget_mix">자산 구성</string>
+    <string name="widget_mix_desc">자산 구성을 도넛으로</string>
+    <string name="widget_save">월별 저축</string>
+    <string name="widget_save_desc">최근 6개월 저축·투자</string>
+    <string name="widget_events">다가오는 일정</string>
+    <string name="widget_events_desc">이체일과 만기일</string>
+    <string name="widget_accts">계좌 잔액</string>
+    <string name="widget_accts_desc">계좌별 잔액 목록</string>
+    <string name="widget_quick">빠른 실행</string>
+    <string name="widget_quick_desc">입력·계좌·자산 바로 가기</string>
+</resources>

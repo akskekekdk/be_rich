@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -23,6 +23,8 @@ const defaults = () => ({
 });
 const KINDS = [['checking', '입출금', '#3987e5'], ['deposit', '예금', '#d95926'], ['saving', '적금', '#199e70'], ['invest', '주식·투자', '#c98500'], ['pension', '연금', '#d55181'], ['cash', '현금', '#74829c'], ['etc', '기타', '#9085e9']];
 const kindOf = id => KINDS.find(k => k[0] === id) || KINDS[6];
+const TAXES = [['n', '일반과세 15.4%', .154], ['p', '세금우대 9.5%', .095], ['f', '비과세', 0]];
+const PROJ_DEF = { add: 500000, rate: 3, years: 10 };
 const THEME_DEF = { mode: 'dark', acc: '#22d3ee', acc2: '#a3e635', pad: 28 };
 const PRESETS = [['#22d3ee', '#a3e635', '시티'], ['#a78bfa', '#f472b6', '네온'], ['#fb923c', '#facc15', '선셋'], ['#34d399', '#22d3ee', '민트'], ['#60a5fa', '#a78bfa', '오션'], ['#fb7185', '#fbbf24', '로즈']];
 // 예전 기본색(서로 구분이 어려운 조합)을 그대로 쓰던 항목만 새 기본색으로 바꿈. 직접 고른 색은 유지
@@ -44,7 +46,7 @@ function norm(d) {
   d.categories = (Array.isArray(d.categories) ? list(d.categories) : base.categories).map(c => ({ ...c, id: sid(c.id), name: str(c.name) || '항목', type: c.type === 'asset' ? 'asset' : 'expense', color: col(c.color, '#94a3b8'), budget: Math.max(0, n(c.budget)) }));
   uniq(d.categories, 'c');
   d.months = map(d.months, isYm, m => ({ ...obj(m), salary: n(obj(m).salary), other: n(obj(m).other), amounts: map(obj(m).amounts, () => true, n), memo: str(obj(m).memo) }));
-  d.accounts = list(d.accounts).map(x => ({ ...x, id: sid(x.id), bank: str(x.bank), name: str(x.name), kind: kindOf(x.kind)[0], balance: n(x.balance), cost: n(x.cost), rate: n(x.rate), monthly: n(x.monthly), maturity: isYmd(x.maturity) ? x.maturity : '', memo: str(x.memo), color: col(x.color, kindOf(x.kind)[2]), hist: map(x.hist, isYm, n) }));
+  d.accounts = list(d.accounts).map(x => ({ ...x, id: sid(x.id), bank: str(x.bank), name: str(x.name), kind: kindOf(x.kind)[0], balance: n(x.balance), cost: n(x.cost), rate: n(x.rate), monthly: n(x.monthly), start: isYmd(x.start) ? x.start : '', maturity: isYmd(x.maturity) ? x.maturity : '', comp: x.comp === 'm' ? 'm' : 's', tax: TAXES.some(t => t[0] === x.tax) ? x.tax : 'n', memo: str(x.memo), color: col(x.color, kindOf(x.kind)[2]), hist: map(x.hist, isYm, n) }));
   uniq(d.accounts, 'a');
   d.accounts.forEach(x => { if (!Object.keys(x.hist).length) x.hist[ymOf(new Date())] = x.balance; });
   const has = id => id === 'ext' || d.accounts.some(x => x.id === id);
@@ -54,6 +56,8 @@ function norm(d) {
   d.goals = list(d.goals).map(g => ({ ...g, id: sid(g.id), name: str(g.name), target: n(g.target), due: isYm(g.due) ? g.due : '', src: g.src === 'net' || (g.src !== 'ext' && has(sid(g.src))) ? sid(g.src) : 'acct' }));
   uniq(d.transfers, 't'); uniq(d.tlog, 'l'); uniq(d.goals, 'g');
   d.netSrc = d.netSrc === 'calc' ? 'calc' : 'acct';
+  const pj = obj(d.proj);
+  d.proj = { monthly: pj.monthly === null || pj.monthly === undefined || pj.monthly === '' ? null : n(pj.monthly), add: Math.max(0, pj.add === undefined ? PROJ_DEF.add : n(pj.add)), rate: Math.min(30, Math.max(0, pj.rate === undefined ? PROJ_DEF.rate : n(pj.rate))), years: [5, 10, 20, 30].includes(pj.years) ? pj.years : PROJ_DEF.years };
   const t = obj(d.theme);
   d.theme = { mode: ['dark', 'light', 'auto'].includes(t.mode) ? t.mode : THEME_DEF.mode, acc: col(t.acc, THEME_DEF.acc), acc2: col(t.acc2, THEME_DEF.acc2), pad: t.pad === undefined ? THEME_DEF.pad : Math.min(64, Math.max(0, n(t.pad))) };
   return d;
@@ -103,7 +107,7 @@ function applyTheme() {
 applyTheme();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.theme.mode === 'auto') { applyTheme(); render(); } });
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); save.err = false; return true; }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); save.err = false; queueWidget(); return true; }
   catch (e) { if (!save.err) alert('저장 공간이 부족하거나 저장이 막혀 있어 변경 내용을 저장하지 못했어요. 설정에서 백업을 내보내 주세요.'); save.err = true; return false; }
 }
 
@@ -220,7 +224,7 @@ function seriesChart(labels, series, mode, ref) {
       g += `<polyline points="${s.values.map((v, i) => `${X(i)},${Y(v || 0)}`).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(n - 1)}" cy="${Y(s.values[n - 1] || 0)}" r="4" fill="${s.color}" style="stroke:var(--panel)" stroke-width="2"/>`;
     });
   }
-  if (ref) g += `<line x1="${L}" x2="${W - R}" y1="${Y(ref.value)}" y2="${Y(ref.value)}" style="stroke:var(--mut)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${L + 4}" y="${Y(ref.value) - 6}">목표 ${esc(ref.name)} <tspan class="amt">${short(ref.value)}</tspan></text>`;
+  if (ref) g += `<line x1="${L}" x2="${W - R}" y1="${Y(ref.value)}" y2="${Y(ref.value)}" style="stroke:var(--mut)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${L + 4}" y="${Y(ref.value) - 6}">목표 ${esc(ref.name.length > 12 ? ref.name.slice(0, 11) + '…' : ref.name)} <tspan class="amt">${short(ref.value)}</tspan></text>`;
   const id = PLOTS.push({ labels, series, L, band, n, W, X, total: mode !== 'line' }) - 1;
   const legend = series.length > 1 ? `<div class="legrow">${series.map(s => `<div class="lg"><i style="background:${s.color}"></i><span>${esc(s.name)}</span></div>`).join('')}</div>` : '';
   const table = `<details class="tbl"><summary>표로 보기</summary><div><table><tr><th>기간</th>${series.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr>${labels.map((l, i) => `<tr><td>${esc(l)}</td>${series.map(s => `<td class="num amt">${short(s.values[i] || 0)}</td>`).join('')}</tr>`).reverse().join('')}</table></div></details>`;
@@ -382,13 +386,62 @@ function accForm() {
     <div class="field"><label>상품명</label><input data-acc="name" value="${esc(x.name)}" placeholder="예) 자유적금, 월급통장" style="width:190px"></div>
     <div class="field"><label>종류</label><select class="sel" data-acc="kind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === x.kind ? 'selected' : ''}>${k[1]}</option>`).join('')}</select></div>
     <div class="field"><label>현재 잔액</label>${NEG}<input inputmode="numeric" data-money data-acc="balance" value="${fm(x.balance)}" placeholder="0"><u>원</u></div>
-    <div class="field"><label>투자 원금 <small style="color:var(--mut)">주식·연금만</small></label><input inputmode="numeric" data-money data-acc="cost" value="${fm(x.cost)}" placeholder="0"><u>원</u></div>
+    <div class="field" data-inv><label>투자 원금 <small style="color:var(--mut)">주식·연금만</small></label><input inputmode="numeric" data-money data-acc="cost" value="${fm(x.cost)}" placeholder="0"><u>원</u></div>
     <div class="field"><label>금리(연)</label><input inputmode="decimal" data-acc="rate" value="${x.rate || ''}" placeholder="0"><u>%</u></div>
     <div class="field"><label>월 납입액</label><input inputmode="numeric" data-money data-acc="monthly" value="${fm(x.monthly)}" placeholder="0"><u>원</u></div>
+    <div class="field" data-dep><label>가입일</label><input type="date" class="txt" data-acc="start" value="${x.start || ''}" style="width:auto;border:0"></div>
     <div class="field"><label>만기일</label><input type="date" class="txt" data-acc="maturity" value="${x.maturity || ''}" style="width:auto;border:0"></div>
+    <div class="field" data-dep><label>이자 방식</label><select class="sel" data-acc="comp"><option value="s" ${x.comp === 'm' ? '' : 'selected'}>단리</option><option value="m" ${x.comp === 'm' ? 'selected' : ''}>월복리</option></select></div>
+    <div class="field" data-dep><label>이자 세금</label><select class="sel" data-acc="tax">${TAXES.map(t => `<option value="${t[0]}" ${t[0] === (x.tax || 'n') ? 'selected' : ''}>${t[1]}</option>`).join('')}</select></div>
     <div class="field"><label>메모</label><input data-acc="memo" value="${esc(x.memo || '')}" placeholder="선택" style="width:190px"></div>
     <div class="field"><label>색상</label><input type="color" data-acc="color" value="${x.color}" style="width:44px;height:34px;padding:0"></div>
   </div><div class="row" style="margin-top:12px"><button class="btn" data-act="saveacc">저장</button><button class="btn ghost" data-act="cancelacc">취소</button>${U.edit === 'new' ? '' : '<button class="btn danger" data-act="delacc">삭제</button>'}</div></div>`;
+}
+/* ───────── 예·적금 만기 ───────── */
+const isDep = x => ['deposit', 'saving'].includes(x.kind);
+function syncAcc() { // 계좌 종류에 맞는 칸만 보이기
+  const k = $('[data-acc="kind"]'); if (!k) return;
+  document.querySelectorAll('[data-dep]').forEach(e => e.hidden = !isDep({ kind: k.value }));
+  document.querySelectorAll('[data-inv]').forEach(e => e.hidden = !isInv({ kind: k.value }));
+}
+function span(a, b) { // 두 날짜 사이의 꽉 찬 개월 수와 남는 일수 (말일 가입은 말일을 한 달로 봄)
+  const [y1, m1, d1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number);
+  const at = m => { const t = new Date(y1, m1 - 1 + m, 1); return dstr(new Date(t.getFullYear(), t.getMonth(), Math.min(d1, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()))); };
+  let m = (y2 - y1) * 12 + m2 - m1; if (at(m) > b) m--;
+  return { m, d: Math.round((new Date(b + 'T00:00:00') - new Date(at(m) + 'T00:00:00')) / 864e5) };
+}
+// 매달 들어오는 돈: 이 계좌로 오는 자동이체가 있으면 그 금액, 없으면 월 납입액
+const monthlyIn = x => S.transfers.filter(t => t.on && !trEnded(t) && t.to === x.id).reduce((s, t) => s + t.amount, 0) || x.monthly || 0;
+// 만기 예상: 예금은 원금 전체, 적금은 납입한 달마다 남은 기간만큼 이자가 붙음
+function matInfo(x) {
+  if (!isDep(x) || !x.maturity || !(x.rate > 0)) return null;
+  const today = dstr(now), from = x.start && x.start < x.maturity ? x.start : today; if (from >= x.maturity) return null;
+  const r = x.rate / 100, { m: N, d } = span(from, x.maturity), done = x.maturity <= today;
+  const grow = (p, m, days) => x.comp === 'm' ? p * (Math.pow(1 + r / 12, m) * (1 + r * days / 365) - 1) : p * r * (m / 12 + days / 365);
+  let principal = x.balance, interest = 0; const M = x.kind === 'saving' && !done ? monthlyIn(x) : 0;
+  if (x.kind === 'deposit') interest = grow(principal, N, d);
+  else {
+    // 지금 잔액은 가입일부터 매달 고르게 넣은 것으로 봄. 가입일이 없으면 오늘 한 번에 넣은 것으로 계산
+    const k = x.start ? Math.min(Math.max(N, 1), done ? Math.max(N, 1) : x.start > today ? 0 : span(x.start, today).m + 1) : 0;
+    if (k) for (let i = 0; i < k; i++) interest += grow(x.balance / k, N - i, d); else interest = grow(x.balance, N, d);
+    for (let i = x.start ? k : 1; i < N; i++) { principal += M; interest += grow(M, N - i, d); }
+  }
+  interest = Math.max(0, Math.floor(interest)); const tax = Math.floor(interest * (TAXES.find(t => t[0] === (x.tax || 'n')) || TAXES[0])[2]);
+  const all = daysBetween(from, x.maturity), p = x.start ? Math.max(0, Math.min(100, daysBetween(from, today) / all * 100)) : null;
+  return { principal, interest, tax, total: principal + interest - tax, p, done, M };
+}
+const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+function matCard() {
+  const L = S.accounts.map(x => ({ x, i: matInfo(x) })).filter(o => o.i).sort((a, b) => a.x.maturity.localeCompare(b.x.maturity)), miss = S.accounts.filter(x => isDep(x) && !(x.maturity && x.rate > 0));
+  if (!L.length && !miss.length) return '';
+  const live = L.filter(o => !o.i.done), sum = k => live.reduce((s, o) => s + o.i[k], 0);
+  const rows = L.map(({ x, i }) => `<div class="mat" role="button" tabindex="0" data-act="edit" data-v="${x.id}"><div class="gt"><b>${esc(accName(x.id))}</b><span class="st ${i.done ? 'warn' : 'good'}">${dday(x.maturity)}</span></div>
+    ${i.p === null ? '' : `<div class="meter good"><i style="width:${i.p}%"></i></div>`}
+    <div class="mt"><span>세후 수령액</span><b class="num amt">${won(i.total)}</b></div>
+    <small>원금 ${amt(i.principal)} · 이자 ${amt(i.interest)} − 세금 ${amt(i.tax)}<br>만기 ${x.maturity} · 연 ${x.rate}% ${x.comp === 'm' ? '월복리' : '단리'}${i.M ? ` · 월 ${amt(i.M)} 납입` : ''}${x.start ? '' : ' · 가입일을 넣으면 더 정확해요'}</small></div>`).join('');
+  return `<div class="card"><h2>예·적금 만기 계산</h2>${live.length > 1 ? `<p class="trs">모두 만기까지 유지하면 ${amt(sum('total'))} · 세후 이자 ${amt(sum('interest') - sum('tax'))}</p>` : ''}${rows || '<div class="empty sm">예금·적금에 금리와 만기일을 넣으면<br>만기에 받을 금액을 계산해 드려요.</div>'}
+    ${L.length && miss.length ? `<p class="note">${miss.map(x => esc(accName(x.id))).join(', ')}: 금리와 만기일을 넣으면 함께 계산돼요.</p>` : ''}
+    <p class="note">예상 금액이에요. 은행의 일할 계산이나 우대금리에 따라 조금 다를 수 있어요.</p></div>`;
 }
 /* ───────── 자동이체 ───────── */
 // S.transfers: {id,from,to,amount,day,end:'YYYY-MM'|'',on,next:'YYYY-MM-DD'}  from/to: 계좌id 또는 'ext'(앱 밖)
@@ -489,6 +542,7 @@ function viewAcct() {
   </div>
   ${U.edit ? accForm() : '<div class="row" style="margin-bottom:14px"><button class="btn" data-act="newacc">+ 계좌 추가</button></div>'}
   ${trCard()}
+  ${matCard()}
   <div class="card"><h2>계좌 그래프</h2>${chips([['kind', '종류별'], ['bank', '은행별'], ['acct', '계좌별'], ['trend', '추이']], U.aview, 'aview')}<div class="chart">${main}</div></div>
   <div class="card"><h2>내 계좌 목록 · 눌러서 수정</h2>${list || '<div class="empty">계좌가 없어요.</div>'}</div>`;
 }
@@ -598,6 +652,33 @@ function assetSeries() {
     ...assetCats.map(c => ({ name: c.name, color: c.color, values: pick.map(r => r.v[c.id]) }))];
   return { labels, series, pick, assetCats };
 }
+/* ───────── 미래 자산 예측 ───────── */
+const autoPace = () => Math.round(goalInfo({ src: 'net', target: 0, due: '' }).pace) || 0;
+// 매달 말에 monthly를 더하고, 지금 자산 전체가 연 rate%로 월복리로 자란다고 가정
+function project(start, monthly, rate, months) { const r = rate / 1200, out = [start]; let v = start; for (let i = 1; i <= months; i++) { v = v + Math.max(0, v) * r + monthly; out.push(v); } return out; }
+function projOut() {
+  const p = S.proj, net = netNow(), base = p.monthly === null ? autoPace() : p.monthly, n = p.years * 12;
+  if (!net && !base && !p.add) return '<div class="empty sm">저축이나 계좌를 입력하면 미래 자산을 보여드려요.</div>';
+  const A = project(net, base, p.rate, 720), B = project(net, base + p.add, p.rate, 720), ys = Array.from({ length: p.years + 1 }, (_, i) => i), y0 = now.getFullYear();
+  const series = [{ name: '지금대로', color: '#3987e5', values: ys.map(y => A[y * 12]) }]; if (p.add) series.push({ name: '더 모으면', color: '#c98500', values: ys.map(y => B[y * 12]) });
+  const hit = (P, t) => { const i = P.findIndex(v => v >= t); return i < 0 ? null : i; }, when = i => i === null ? '60년 넘게' : i === 0 ? '달성' : ymLabel(shiftYm(ymOf(now), i));
+  const goals = S.goals.filter(g => (g.src === 'net' || (g.src === 'acct' && byAcct())) && g.target > net).sort((a, b) => a.target - b.target);
+  const marks = goals.length ? goals.slice(0, 4).map(g => [g.name, g.target]) : [1e7, 5e7, 1e8, 3e8, 5e8, 1e9, 2e9, 5e9, 1e10, 1e11, 1e12].filter(t => t > net).slice(0, 3).map(t => [short(t) + '원', t]);
+  const put = net + base * n, gain = A[n] - put;
+  return `<div class="pj"><div><small>${p.years}년 뒤 지금대로</small><b class="num amt">${short(A[n])}원</b><em>이 중 수익 <span class="amt">${short(gain)}원</span></em></div>
+    ${p.add ? `<div class="hi"><small>월 <span class="amt">${short(p.add)}원</span> 더 모으면</small><b class="num amt">${short(B[n])}원</b><em class="up">▲ <span class="amt">${short(B[n] - A[n])}원</span></em></div>` : ''}</div>
+    <div class="chart">${seriesChart(ys.map(y => y0 + y + ''), series, 'line', goals[0] && { name: goals[0].name, value: goals[0].target })}</div>
+    <table class="pjt"><tr><th>${goals.length ? '목표' : '금액'}</th><th>지금대로</th>${p.add ? '<th>더 모으면</th>' : ''}</tr>${marks.map(([name, t]) => { const a = hit(A, t), b = hit(B, t); return `<tr><td>${esc(name)}</td><td>${when(a)}</td>${p.add ? `<td>${when(b)}${a !== null && b !== null && a > b ? `<br><small class="up">${a - b >= 12 ? Math.floor((a - b) / 12) + '년 ' : ''}${(a - b) % 12 ? (a - b) % 12 + '개월 ' : ''}빨라요</small>` : ''}</td>` : ''}</tr>`; }).join('')}</table>`;
+}
+function projCard() {
+  const p = S.proj, f = n => n ? n.toLocaleString('ko-KR') : '';
+  return `<div class="card"><h2>미래 자산 예측</h2><div class="form" style="margin-bottom:14px">
+    <div class="field"><label>매달 저축</label><input inputmode="numeric" data-proj="monthly" value="${p.monthly === null ? '' : p.monthly.toLocaleString('ko-KR')}" placeholder="자동 ${autoPace().toLocaleString('ko-KR')}"><u>원</u></div>
+    <div class="field"><label>추가 저축</label><input inputmode="numeric" data-proj="add" value="${f(p.add)}" placeholder="0"><u>원</u></div>
+    <div class="field"><label>연 수익률</label><input inputmode="decimal" data-proj="rate" value="${p.rate || ''}" placeholder="0"><u>%</u></div></div>
+    ${chips([[5, '5년'], [10, '10년'], [20, '20년'], [30, '30년']], p.years, 'pyears')}<div id="projout">${projOut()}</div>
+    <p class="note">지금 총 자산이 매년 같은 수익률로 늘어난다고 본 단순 예측이에요. 실제 수익은 오르내리고 물가와 세금은 반영하지 않아요. ‘매달 저축’을 비우면 최근 기록으로 자동 계산해요.</p></div>`;
+}
 function viewAssets() {
   const { labels, series, pick, assetCats } = assetSeries();
   const tot = i => series.reduce((a, s) => a + s.values[i], 0), n = pick.length;
@@ -625,6 +706,7 @@ function viewAssets() {
     <div class="bar" style="margin-bottom:10px">${seg([['month', '월별'], ['year', '연도별']], U.aGran, 'agran')}</div>
     ${chips([['area', '영역'], ['stack', '누적막대'], ['line', '꺾은선']], U.aChart, 'achart')}
     ${rangeChips(U.aGran === 'month')}<div class="chart">${seriesChart(labels, chartSeries, mode, ref && { name: ref.name, value: ref.target })}</div>${ac ? '<p class="note">계좌 잔액 기준이에요. 월별 저축 입력은 이미 잔액에 들어 있는 돈으로 보고 따로 더하지 않아요. 기준은 설정에서 바꿀 수 있어요.</p>' : future ? '<p class="note">다음 달 이후로 미리 입력한 금액은 그 달이 되면 반영돼요.</p>' : ''}</div>
+  ${projCard()}
   <div class="card"><h2>자산 구성 (${ac ? '계좌 종류별' : '누적 증가분'})</h2>
     ${sum > 0 ? pieChart(assetCats.map(c => ({ ...c, value: val(c) })), ac ? '총 자산' : '누적 자산화', short(sum)) : '<div class="empty">저축/주식 금액을 입력하면 구성이 표시돼요.</div>'}
     <table style="margin-top:12px"><tr><th>항목</th><th>${ac ? '잔액' : '누적'}</th><th>비중</th></tr>${cats}</table></div>`;
@@ -648,6 +730,7 @@ function viewSettings() {
     <div class="sw">${PRESETS.map((p, i) => `<button data-act="preset" data-v="${i}" class="${S.theme.acc === p[0] && S.theme.acc2 === p[1] ? 'on' : ''}" style="background:linear-gradient(135deg,${p[0]},${p[1]})"><span>${p[2]}</span></button>`).join('')}</div>
     <div class="colors"><label>포인트 색 <input type="color" data-theme="acc" value="${S.theme.acc}"></label><label>보조 색 <input type="color" data-theme="acc2" value="${S.theme.acc2}"></label></div>
     ${NATIVE ? `<div class="rng"><span>상단 여백</span><input type="range" min="0" max="64" value="${S.theme.pad}" data-theme="pad"><b class="num" id="padv">${S.theme.pad}px</b></div><p style="color:var(--mut);font-size:12px;margin-top:6px">상태 표시줄에 화면이 가리면 여백을 늘려 주세요.</p>` : ''}</div>
+  ${wgCard()}
   ${S.accounts.length ? `<div class="card"><h2>총 자산 계산 기준</h2>${seg([['acct', '계좌 잔액'], ['calc', '기초자산 + 저축']], S.netSrc, 'netsrc')}
     <p class="note">${byAcct() ? '계좌 탭의 잔액을 모두 더해요. 기초자산과 월별 저축 입력은 더하지 않아요.' : '기초자산에 매달 입력한 저축·투자를 더해요. 계좌 잔액은 더하지 않아요.'}</p></div>` : ''}
   <div class="card"><h2>기초자산 (앱 사용 전 이미 가진 자산)</h2>
@@ -698,7 +781,8 @@ function render(enter) {
   m.classList.toggle('enter', !!enter);
   document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.view === U.view; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   if (U.view === 'input') updateRemain();
-  if (U.view === 'settings' && upState) showUp();
+  if (U.view === 'settings') { if (upState) showUp(); wgPreviews(); }
+  if (U.view === 'acct') syncAcc();
   if (enter && !matchMedia('(prefers-reduced-motion: reduce)').matches) countUp(m.querySelector('[data-n]'));
 }
 function countUp(el) {
@@ -811,6 +895,53 @@ async function checkUpdate() {
   btn.disabled = false;
 }
 
+/* ───────── 홈 화면 위젯 (안드로이드 앱) ───────── */
+const WIDGETS = [['total', '총 자산 카드', '4×2 · 추이 그래프'], ['pill', '총 자산 알약', '4×1 · 한 줄'], ['flower', '총 자산 꽃', '2×2 · 꽃 모양'], ['budget', '남은 예산', '2×2 · 원형'], ['goal', '목표 달성률', '2×2 · 육각형'], ['mix', '자산 구성', '4×2 · 도넛'], ['save', '월별 저축', '4×2 · 막대'], ['events', '다가오는 일정', '4×2 · 이체·만기'], ['accts', '계좌 잔액', '4×3 · 목록'], ['quick', '빠른 실행', '4×1 · 버튼 3개']];
+let wgPlugin;
+function getWg() {
+  if (!NATIVE) return null; const C = window.Capacitor;
+  if (C.isPluginAvailable && !C.isPluginAvailable('BerichWidget')) return null;
+  return wgPlugin = wgPlugin || (C.registerPlugin ? C.registerPlugin('BerichWidget') : C.Plugins && C.Plugins.BerichWidget);
+}
+const netAt = k => byAcct() ? S.accounts.reduce((s, x) => s + (k >= ymOf(now) ? x.balance : balAt(x, k)), 0) : S.opening + agg(allKeys().filter(q => q <= k)).assets;
+function upcoming(days) { // 앞으로의 이체와 만기
+  const today = dstr(now), end = dstr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)), out = [];
+  S.transfers.filter(t => t.on).forEach(t => { for (let d = t.next; d <= end && !(t.end && d.slice(0, 7) > t.end); d = nextDate(t.day, d)) if (d >= today) out.push({ d, k: 'tr', t: `${accName(t.from)} → ${accName(t.to)}`, a: t.amount }); });
+  S.accounts.forEach(x => { if (x.maturity && x.maturity >= today) { const i = matInfo(x); out.push({ d: x.maturity, k: 'mat', t: accName(x.id) + ' 만기', a: i ? i.total : x.balance }); } });
+  return out.sort((a, b) => a.d.localeCompare(b.d)).slice(0, 40);
+}
+function widgetData() {
+  const cur = ymOf(now), m = agg([cur]), ex = S.categories.filter(c => c.type === 'expense' && c.budget > 0), ad = byAcct() ? acctDiff(shiftYm(cur, -1)) : null;
+  const ks = byAcct() ? S.accounts.flatMap(x => Object.keys(x.hist || {})).sort() : pastKeys(), first = ks[0] || cur;
+  const trend = []; for (let i = 11; i >= 0; i--) { const k = shiftYm(cur, -i); if (k >= first) trend.push(Math.round(netAt(k))); }
+  const mix = (byAcct() ? KINDS.map(k => ({ n: k[1], c: k[2], v: S.accounts.filter(x => x.kind === k[0]).reduce((s, x) => s + x.balance, 0) })) : [{ n: '기초자산', c: UNALLOC.color, v: S.opening }, ...S.categories.filter(c => c.type === 'asset').map(c => ({ n: c.name, c: c.color, v: agg(pastKeys()).by[c.id] }))]).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+  const top = mix.length > 5 ? [...mix.slice(0, 4), { n: '그 외', c: UNALLOC.color, v: mix.slice(4).reduce((s, x) => s + x.v, 0) }] : mix;
+  const gs = S.goals.map(g => ({ g, i: goalInfo(g) })), pick = gs.find(o => o.i.left) || gs[0];
+  return { v: 1, at: dstr(now), hide: !!S.hide, mode: S.theme.mode, acc: S.theme.acc, acc2: S.theme.acc2, total: Math.round(netNow()), diff: byAcct() ? (ad ? Math.round(ad.diff) : 0) : Math.round(m.assets),
+    trend, mix: top, save: Array.from({ length: 6 }, (_, i) => { const k = shiftYm(cur, i - 5); return { m: +k.slice(5) + '월', v: Math.round(agg([k]).assets) }; }),
+    budget: ex.length ? { ym: cur, limit: ex.reduce((s, c) => s + c.budget, 0), used: ex.reduce((s, c) => s + m.by[c.id], 0) } : null,
+    goal: pick ? { n: pick.g.name, p: Math.floor(pick.i.p * 10) / 10, cur: Math.round(pick.i.cur), target: pick.g.target } : null,
+    events: upcoming(120), accts: [...S.accounts].sort((a, b) => b.balance - a.balance).slice(0, 10).map(x => ({ n: accName(x.id), b: (x.bank || x.name || '?').slice(0, 1), c: x.color, v: x.balance })) };
+}
+let wgSent = '', wgTimer = 0;
+function pushWidget() {
+  clearTimeout(wgTimer); wgTimer = 0; const p = getWg(); if (!p) return;
+  let json; try { json = JSON.stringify(widgetData()); } catch { return; }
+  if (json === wgSent) return; wgSent = json;
+  Promise.resolve(p.sync({ json })).catch(() => { wgSent = ''; });
+}
+function queueWidget() { if (NATIVE && !wgTimer) wgTimer = setTimeout(pushWidget, 400); }
+function openView(r) { // 위젯을 눌러 들어온 화면으로 이동
+  const v = r && r.view; if (!VIEWS[v] || !leaveOk('acc', 'goal', 'tr', 'bud')) return;
+  U.view = v; U.goal = U.edit = U.tr = null; U.bud = false; if (v === 'input') U.inYm = ymOf(now); render(true); scrollTo(0, 0);
+}
+const wgCard = () => getWg() ? `<div class="card"><h2>홈 화면 위젯</h2><div class="wgs">${WIDGETS.map(w => `<div class="wg"><div class="wgp"><img data-wg="${w[0]}" alt="${w[1]} 미리보기"></div><b>${w[1]}</b><small>${w[2]}</small><button class="btn ghost" data-act="pin" data-v="${w[0]}">추가</button></div>`).join('')}</div>
+  <p class="note">‘추가’가 안 되면 홈 화면의 빈 곳을 길게 눌러 위젯 → 부자되기에서 고르세요. 위젯 가장자리를 끌어 크기를 바꿀 수 있고, 금액 가리기를 켜면 위젯의 금액도 가려져요.</p></div>` : '';
+async function wgPreviews() {
+  const p = getWg(); if (!p) return; pushWidget();
+  for (const im of document.querySelectorAll('[data-wg]')) { try { const r = await p.preview({ type: im.dataset.wg }); if (r && r.png) im.src = 'data:image/png;base64,' + r.png; } catch {} }
+}
+
 /* ───────── 이벤트 ───────── */
 const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return ymOf(d) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()); };
 const num = v => { // 소수점 아래는 버리고, 맨 앞의 -만 부호로 인정
@@ -899,10 +1030,12 @@ document.addEventListener('click', e => {
     case 'saveacc': {
       const g = f => $('[data-acc="' + f + '"]').value, bal = num(g('balance'));
       if (!g('bank').trim() && !g('name').trim()) return toast('은행이나 상품명을 입력해 주세요');
-      const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, cost: Math.max(0, num(g('cost'))), rate: Math.max(0, Math.min(999, parseFloat(g('rate').replace(',', '.')) || 0)), monthly: Math.max(0, num(g('monthly'))), maturity: g('maturity'), memo: g('memo').trim(), color: g('color') };
+      const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, cost: Math.max(0, num(g('cost'))), rate: Math.max(0, Math.min(999, parseFloat(g('rate').replace(',', '.')) || 0)), monthly: Math.max(0, num(g('monthly'))), start: g('start'), maturity: g('maturity'), comp: g('comp'), tax: g('tax'), memo: g('memo').trim(), color: g('color') };
+      if (isDep(o) && o.start && o.maturity && o.maturity <= o.start) return toast('만기일이 가입일보다 빨라요');
       let ac; if (U.edit === 'new') { ac = { id: 'a' + Date.now(), hist: {}, ...o }; S.accounts.push(ac); } else { ac = S.accounts.find(y => y.id === U.edit); Object.assign(ac, o); }
       ac.hist = ac.hist || {}; ac.hist[ymOf(new Date())] = bal; U.edit = null; save(); toast('저장했어요'); break;
     }
+    case 'pyears': S.proj.years = +v; save(); break;
     case 'agran': U.aGran = v; break;
     case 'achart': U.aChart = v; break;
     case 'copyprev': { const pk = shiftYm(U.inYm, -1), p = S.months[pk]; if (!hasNum(pk)) return toast('전월 데이터가 없어요'); if (hasNum(U.inYm) && !confirm(`${ymLabel(U.inYm)}에 이미 입력한 금액을 전월 값으로 덮어쓸까요?`)) return; const old = S.months[U.inYm]; S.months[U.inYm] = { ...JSON.parse(JSON.stringify(p)), memo: old && old.memo || '' }; save(); toast('전월 값을 복사했어요'); break; }
@@ -914,6 +1047,7 @@ document.addEventListener('click', e => {
     case 'export': saveText(`berich-backup-${stamp()}.json`, JSON.stringify(S, null, 1), 'application/json'); return;
     case 'csv': saveText(`berich-${stamp()}.csv`, toCsv(), 'text/csv'); return;
     case 'import': return $('#file').click();
+    case 'pin': getWg().pin({ type: v }).then(r => toast(r && r.ok ? '홈 화면에 놓을 위젯을 확인해 주세요' : '이 홈 화면은 바로 추가할 수 없어요. 홈 화면을 길게 눌러 추가해 주세요')).catch(() => toast('위젯을 추가하지 못했어요')); return;
     case 'clearbak': if (!confirm('자동 백업을 모두 지울까요? 지금 데이터는 그대로예요.')) return; localStorage.removeItem(BAK); toast('자동 백업을 지웠어요'); break;
     case 'restore': {
       const b = snaps()[v]; if (!b || !confirm('지금 데이터를 이 자동 백업으로 바꿀까요? 지금 데이터도 자동 백업에 남아요.')) return;
@@ -930,6 +1064,12 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('input', e => {
+  const pf = e.target.dataset.proj;
+  if (pf) {
+    if (pf === 'rate') S.proj.rate = Math.max(0, Math.min(30, parseFloat(e.target.value.replace(',', '.')) || 0));
+    else { const n = moneyInput(e.target); S.proj[pf] = pf === 'add' ? Math.max(0, n) : /\d/.test(e.target.value) ? n : null; }
+    save(); $('#projout').innerHTML = projOut(); return;
+  }
   if (e.target.dataset.money !== undefined) { moneyInput(e.target); return; }
   const th = e.target.dataset.theme;
   if (th === 'pad') { S.theme.pad = +e.target.value; $('#padv').textContent = e.target.value + 'px'; applyTheme(); return; }
@@ -943,7 +1083,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.acc === 'kind') { const c = $('[data-acc="color"]'); if (c) c.value = kindOf(t.value)[2]; }
+  if (t.dataset.acc === 'kind') { const c = $('[data-acc="color"]'); if (c) c.value = kindOf(t.value)[2]; syncAcc(); }
   else if (t.dataset.theme) { save(); render(); }
   else if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
   else if (t.dataset.cat !== undefined) { const x = t.value.trim() || '항목'; if (!S.categories[t.dataset.cat]) return; S.categories[t.dataset.cat][t.dataset.f] = x; if (t.value !== x) t.value = x; save(); toast('저장됨'); }
@@ -969,9 +1109,14 @@ function rollover() {
   const d = new Date(); if (document.hidden || dstr(d) === dstr(now) || U.edit || U.goal || U.bud || U.tr || isTyping()) return;
   const old = ymOf(now), cur = ymOf(d); now = d;
   if (U.ym === old) U.ym = cur; if (U.inYm === old) U.inYm = cur;
-  const n = runTransfers(); render(); if (n) toast(`자동이체 ${n}건을 잔액에 반영했어요`);
+  const n = runTransfers(); render(); queueWidget(); if (n) toast(`자동이체 ${n}건을 잔액에 반영했어요`);
 }
 document.addEventListener('visibilitychange', rollover);
+document.addEventListener('visibilitychange', () => { if (document.hidden) pushWidget(); });
+if (getWg()) {
+  pushWidget();
+  try { getWg().addListener('open', openView); getWg().launchView().then(openView).catch(() => {}); } catch (e) {}
+}
 setInterval(rollover, 30000);
 // 다른 탭에서 바꾼 내용을 받아 와 서로 덮어쓰지 않게 함
 addEventListener('storage', e => { if (e.key === KEY || e.key === null) {
