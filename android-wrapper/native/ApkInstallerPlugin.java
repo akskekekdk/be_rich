@@ -67,6 +67,7 @@ public class ApkInstallerPlugin extends Plugin {
                             }
                         }
                     }
+                    if (total > 0 && done != total) throw new Exception("incomplete download");
                 }
                 Uri uri = FileProvider.getUriForFile(getContext(),
                         getContext().getPackageName() + ".fileprovider", f);

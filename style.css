@@ -212,3 +212,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-
 .field .sel{flex:0 1 auto;min-width:0;text-overflow:ellipsis}
 .toast{width:max-content;max-width:calc(100vw - 32px);text-align:center}
 @media(max-width:899px){.nav button{flex:1;min-width:0;padding:6px 0}}
+
+.neg{flex:none;width:36px;height:36px;border-radius:10px;background:var(--panel2);color:var(--mut);font-size:17px}
+[role=button]:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:12px}
+.field:has(.neg){gap:8px}.field:has(.neg) input:not([type=color]):not([type=date]){flex:0 1 112px}.neg{width:32px}
