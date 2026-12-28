@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.3';
+const APP_VERSION = '1.7.4';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1050,8 +1050,16 @@ function keepUi(m) {
     const f = foc && m.querySelector(foc); if (f) f.focus({ preventScroll: true });
   };
 }
+// 적은 금액이 칸보다 길면 줄의 빈자리만큼 칸을 넓히고, 그래도 모자라면 글자를 조금 줄여 끝자리까지 보이게 함
+function fitIn(e) {
+  if (!e.inputMode || !e.closest('#main .field')) return;
+  e.style.flex = e.style.zoom = ''; if (e.scrollWidth <= e.clientWidth) return;
+  const l = e.closest('.field').querySelector('label'), w = e.scrollWidth + 3; e.style.flex = `0 1 ${w}px`;
+  const r = (e.clientWidth - Math.max(0, l ? l.scrollWidth - l.clientWidth : 0)) / w; if (r < .99) { e.style.zoom = Math.max(.6, r * .98); if (r > .62) e.style.flexShrink = 0; }
+}
 // 휴대폰 글자 크기를 키우거나 금액이 길 때, 숫자나 이름이 중간에서 끊기는 대신 칸에 맞게 조금 줄임
 function fit() {
+  document.querySelectorAll('#main .field input[inputmode]').forEach(fitIn);
   const E = [...document.querySelectorAll('#main .kpi b,#main .hero .big,#main .pj b,#main .card table')].filter(e => !e.closest('.tbl')), tb = e => e.tagName === 'TABLE';
   E.forEach(e => { e.style.zoom = ''; if (tb(e)) e.classList.remove('tight'); else e.style.whiteSpace = 'nowrap'; });
   const R = E.map(e => { if (!tb(e)) return e.clientWidth / e.scrollWidth; const c = getComputedStyle(e.parentElement); return (e.parentElement.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)) / e.offsetWidth; });
@@ -1520,6 +1528,7 @@ document.addEventListener('input', e => {
   if (val) autoFill(U.inYm, k);
   tidyMonth(U.inYm); save(); updateRemain();
 });
+document.addEventListener('input', e => fitIn(e.target));
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.acc === 'kind') { const c = $('[data-acc="color"]'); if (c) c.value = kindOf(t.value)[2]; syncAcc(); }
