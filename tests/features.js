@@ -1,4 +1,4 @@
-// 기능 목록(A1~K51)을 하나씩 확인하는 검사. 날짜·금액·화면 크기를 번호(seed)로 바꿔 가며 돌림
+// 기능 목록(A1~K52)을 하나씩 확인하는 검사. 날짜·금액·화면 크기를 번호(seed)로 바꿔 가며 돌림
 // 사용: node tests/features.js . <번호> [A1,B2,…] [환경]   환경: tab=다른 탭도 켜 둠, touch=휴대폰, ny=뉴욕(서머타임), app=안드로이드 앱, hide=금액 가림, light=라이트  결과: "A1 PASS" / "A1 FAIL → 이유"
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const root = process.argv[2] || '.', seed = +(process.argv[3] || 1), only = (process.argv[4] || '').split(',').filter(Boolean), env = process.argv[5] || '';
@@ -519,6 +519,24 @@ F('K50', '이름·숫자·버전 번호 뒤의 조사(은/는, 을/를, 으로/�
   return all(self.length === 2 || '조사 검사가 틀린 조사를 못 잡음 ' + self, n > 80, eq([...new Set(o)].slice(0, 6), [])); });
 F('K51', '웹 업데이트 안내의 조사가 어떤 버전 번호에서도 맞음', () => base({}), async (p, x) => { let v; const o = []; await p.route('**/version.json*', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ version: v, notes: '' }) }));
   for (let i = 0; i < 10; i++) { v = `99.${x.R(20)}.${i}`; await p.evaluate(() => { closeForms(); U.view = 'settings'; render(); }); await act(p, 'update'); await p.waitForFunction(v => document.querySelector('#vmsg').textContent.includes(v) && !document.querySelector('#upbtn').disabled, v); const t = [await p.innerText('#vmsg'), await p.innerText('#upbtn')]; if (!t.every(q => q.includes(v))) o.push('번호가 없음 ' + t); t.forEach(q => o.push(...JOSA(q, ['없는이름']))); } return eq(o.slice(0, 6), []); });
+
+// 화면에 보이는 아무 단추나 누르고 아무 칸이나 채우기. 자료를 통째로 바꾸거나 파일·설치를 여는 단추만 뺌
+const MONKEY = ([seed, n]) => { let s = seed; const R = k => { s = Math.imul(s ^ s >>> 15, 1 | s); s ^= s + Math.imul(s ^ s >>> 7, 61 | s); return ((s ^ s >>> 14) >>> 0) % k; }, one = a => a[R(a.length)], C = confirm, A = alert, L = []; window.confirm = () => R(4) > 0; window.alert = () => {};
+  const skip = ['reset', 'export', 'import', 'csv', 'logcsv', 'update', 'testntf', 'pin', 'snapback', 'snapdel', 'restore', 'delbak'], see = e => e.getClientRects().length && e.checkVisibility();
+  for (let i = 0; i < n; i++) { const F = [...document.querySelectorAll('#main input,#main select,#main textarea')].filter(e => see(e) && e.type !== 'file'), B = [...document.querySelectorAll('#main [data-act],#nav [data-view],#hide')].filter(e => see(e) && !skip.includes(e.dataset.act)), save = B.filter(b => /^(save|add)/.test(b.dataset.act || ''));
+    if (F.length && R(5) < 3) { const e = one(F); if (e.tagName === 'SELECT') e.value = one([...e.options]).value; else if (e.type === 'color') e.value = '#' + (R(0xffffff)).toString(16).padStart(6, '0'); else if (e.type === 'date') e.value = dstr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + R(500) - 100)); else if (e.type === 'month') e.value = R(3) ? shiftYm(ymOf(now), R(30) - 5) : ''; else if (e.type === 'range') e.value = R(60); else if (e.inputMode === 'decimal') e.value = String(R(80) / 10); else if (e.inputMode === 'numeric') e.value = R(6) ? String((R(5) ? 1 : -1) * R(one([1e3, 1e6, 5e7]))) : ''; else e.value = one(['통장', '넷플릭스', '', '가나다 라마', 'a,"b"', '<b>']); L.push((e.dataset.acc || e.dataset.tr || e.dataset.sub || e.dataset.log || e.dataset.in || e.dataset.goal || e.id || e.type) + '=' + e.value); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }
+    else { const b = save.length && R(3) === 0 ? one(save) : one(B); if (!b) continue; L.push((b.dataset.act || b.dataset.view || b.id) + (b.dataset.v ? ':' + b.dataset.v : '')); b.click(); } }
+  window.confirm = C; window.alert = A; return L; };
+F('K52', '아무 단추나 누르고 아무 칸이나 채워도, 예약된 알림과 위젯 자료가 새로 켠 앱과 같음', (R, d) => ({ ...RICH(R, d), ntf: { on: true, hour: 9, mat: true, tr: true, sub: true, rec: true } }), async (p, x) => { const R = x.R; let d = x.d; const o = []; let q = await p.context().newPage(); q.on('dialog', z => z.accept()); const errs = []; q.on('pageerror', e => errs.push(e.message));
+  const set = async w => { await w.evaluate(() => { perm = 'granted'; return checkLn(); }); }, T = () => AT(d, '10:30'); await p.clock.setSystemTime(T()); await app(p); await set(p); let ops = 0;
+  const got = w => w.evaluate(async () => { await lnRun; const f = l => l.map(n => JSON.stringify([n.id, n.title, n.body, n.extra, +new Date(n.schedule.at)])).sort(), j = JSON.parse(localStorage.getItem('berich.v1')); return [f(pend), sent.at(-1), f(j.ntf.on ? ntfList() : []), JSON.parse(JSON.stringify(widgetData()))]; });
+  // 조금 누를 때마다 지금 자료로 다시 계산한 것과 비교하고, 가끔은 정말로 새로 켠 앱과 비교
+  for (let i = 0; i < 16; i++) { const L = await p.evaluate(MONKEY, [R(2 ** 31), 18]); ops += L.length; if (i % 4 === 2) { await p.evaluate(() => { document.activeElement.blur(); window.confirm = () => true; closeForms(); render(); }); await p.waitForTimeout(560); d = plus(d, 1 + R(40)); await p.clock.setSystemTime(T()); await roll(p); L.push('날짜 ' + d); }
+    await p.waitForTimeout(560); const a = await got(p); let b = [a[2], a[3]];
+    if (i % 5 === 0) { /* 시계는 두 창에 함께 걸리므로 여기서 다시 맞추지 않음(시각이 뒤로 가면 안 됨) */ if (i) await q.reload(); else { await q.goto(p.url().split('?')[0]); await app(q); } await set(q); await q.waitForTimeout(560); b = await got(q); }
+    const df = (a, b) => { const k = Object.keys({ ...a, ...b }).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])); return k.map(k => `${k}: ${JSON.stringify(a[k])?.slice(0, 160)} ≠ ${JSON.stringify(b[k])?.slice(0, 160)}`); };
+    const z = [...a[0].filter(n => !b[0].includes(n)).slice(0, 2).map(n => '남은 알림 ' + n), ...b[0].filter(n => !a[0].includes(n)).slice(0, 2).map(n => '빠진 알림 ' + n), ...df(a[1], b[1])]; if (z.length) { o.push(`${i}번째 ${z.join(' | ')} ◀ ${L.slice(-14).join(' ')}`); break; } }
+  await q.close(); await p.evaluate(() => { closeForms(); U.view = 'dash'; render(); }); return all(eq(errs, []), eq(o, []), ops > 250 || '누른 횟수 ' + ops); });
 
 // 어느 기능을 쓴 뒤에든 지켜야 할 것: 모든 화면에 이상한 값·가로 넘침 없음, 껐다 켜도(다른 탭에서도) 데이터가 같음
 // 그 환경에는 없는 기능 (기본 환경에서는 늘 확인): 휴대폰 엔터는 K13, 앱 업데이트는 I11~I14·K50, 앱 여백은 J7 기본 환경에서 봄
