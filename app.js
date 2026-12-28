@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.12';
+const APP_VERSION = '1.7.13';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -99,6 +99,7 @@ function load() {
 }
 /* 자동 백업: 업데이트·초기화·불러오기 전 데이터를 앱 안에 최근 3개까지 보관 */
 const BAK = KEY + '.bak', VER = KEY + '.ver';
+let bakL = []; // 화면에 보여 준 목록: 그 뒤에 새 백업이 끼어들어도 누른 줄의 백업으로 되돌림
 function snaps() { try { const a = JSON.parse(localStorage.getItem(BAK)); return Array.isArray(a) ? a.filter(x => x && typeof x.data === 'string') : []; } catch { return []; } }
 function snap(why) {
   let raw = null; try { raw = localStorage.getItem(KEY); } catch {}
@@ -124,10 +125,11 @@ const fixS = () => {
 };
 S = load(); fixS();
 const txtColor = () => getComputedStyle(document.documentElement).getPropertyValue('--txt').trim() || '#e8eef8';
-const onColor = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) > 150 ? '#04141a' : '#ffffff'; };
-// 고른 색이 배경에 묻히면 대비가 min 이상이 될 때까지만 밝게(라이트에서는 어둡게) 보정. 잘 보이는 색은 그대로
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const lum = h => rgb(h).map(v => (v /= 255) <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+// 단추 글자색: 밝은 색 위에는 검게. 흰 글자의 대비가 3이 안 되는 색(선명한 초록 등)도 검게
+const onColor = hex => { const [r, g, b] = rgb(hex); return 0.299 * r + 0.587 * g + 0.114 * b > 150 || 1.05 / (lum(hex) + .05) < 3 ? '#04141a' : '#ffffff'; };
+// 고른 색이 배경에 묻히면 대비가 min 이상이 될 때까지만 밝게(라이트에서는 어둡게) 보정. 잘 보이는 색은 그대로
 function legible(hex, bg, min) {
   const to = lum(bg) < .2 ? 255 : 0, L = lum(bg), c = rgb(hex); let out = hex;
   for (let t = 0; t <= 20; t++) { out = '#' + c.map(v => Math.round(v + (to - v) * t / 20).toString(16).padStart(2, '0')).join(''); const x = lum(out); if ((Math.max(x, L) + .05) / (Math.min(x, L) + .05) >= min) break; }
@@ -1023,7 +1025,7 @@ function viewSettings() {
     <button class="btn ghost" data-act="import">백업 불러오기</button>
     <button class="btn danger" data-act="reset">전체 초기화</button></div>
     <input type="file" id="file" accept=".json,application/json,text/plain,application/octet-stream" hidden>
-    ${snaps().length ? `<h2 style="margin:18px 0 4px">자동 백업</h2>${snaps().map((b, i) => `<div class="tlog"><div>${esc(new Date(b.at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }))}<br><small style="color:var(--mut)">${esc(b.why)} · v${esc(b.ver)}</small></div><button class="link" data-act="restore" data-v="${i}">되돌리기</button></div>`).join('')}
+    ${(bakL = snaps()).length ? `<h2 style="margin:18px 0 4px">자동 백업</h2>${bakL.map((b, i) => `<div class="tlog"><div>${esc(new Date(b.at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }))}<br><small style="color:var(--mut)">${esc(b.why)} · v${esc(b.ver)}</small></div><button class="link" data-act="restore" data-v="${i}">되돌리기</button></div>`).join('')}
     <p class="note">업데이트·초기화·불러오기 전 데이터를 앱 안에 최근 3개까지 보관해요. <button class="link" data-act="clearbak" style="font-size:12px">모두 지우기</button></p>` : ''}</div>`;
 }
 
@@ -1494,7 +1496,7 @@ document.addEventListener('click', e => {
     case 'pin': getWg().pin({ type: v }).then(r => toast(r && r.ok ? '홈 화면에 놓을 위젯을 확인해 주세요' : '이 홈 화면은 바로 추가할 수 없어요. 홈 화면을 길게 눌러 추가해 주세요')).catch(() => toast('위젯을 추가하지 못했어요')); return;
     case 'clearbak': if (!confirm('자동 백업을 모두 지울까요? 지금 데이터는 그대로예요.')) return; localStorage.removeItem(BAK); toast('자동 백업을 지웠어요'); break;
     case 'restore': {
-      const b = snaps()[v]; if (!b || !confirm('지금 데이터를 이 자동 백업으로 바꿀까요? 지금 데이터도 자동 백업에 남아요.')) return;
+      const b = bakL[v]; if (!b || !confirm('지금 데이터를 이 자동 백업으로 바꿀까요? 지금 데이터도 자동 백업에 남아요.')) return;
       const old = S; try { const d = norm(JSON.parse(b.data)); snap('되돌리기 전'); S = d; fixS(); } catch { return toast('이 백업은 읽을 수 없어요'); }
       runTransfers(); if (!save()) { S = old; return toast('저장하지 못해 되돌리지 않았어요'); }
       applyTheme(); toast('자동 백업으로 되돌렸어요'); break;
