@@ -421,6 +421,7 @@ final class WidgetRender {
         if (a >= 1e16) return s + NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(a / 1e12)) + "조";
         if (a >= 9.9995e11) return s + unit(a / 1e12, a >= 9.95e12) + "조";
         if (a >= 99995000) return s + unit(a / 1e8, a >= 9.95e8) + "억";
+        if (a >= 1e4 && a < 99500) return s + unit(a / 1e4, false) + "만";
         if (a >= 1e4) return s + NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(a / 1e4)) + "만";
         return NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(v)) + "원";
     }

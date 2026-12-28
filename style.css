@@ -258,3 +258,5 @@ td.num,th{white-space:nowrap}
   .trf{gap:6px}.trf .ava{width:28px;height:28px;font-size:13px;border-radius:9px}.trl b{font-size:11px;letter-spacing:-.3px}
   .hero .big{font-size:23px}.kpi{padding:12px 10px}.kpi b{font-size:14px}.kpi b.long{font-size:11.5px;letter-spacing:-.4px}
 }
+/* 입력 칸으로 옮겨 갈 때 위·아래에 고정된 영역에 가리지 않게 함 */
+html{scroll-padding:calc(var(--top) + 12px) 0 calc(var(--bot) + 92px)}

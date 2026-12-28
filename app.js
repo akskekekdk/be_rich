@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.4';
+const APP_VERSION = '1.4.5';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -133,7 +133,8 @@ function short(n) {
   if (a >= 1e16) return s + Math.round(a / 1e12).toLocaleString('ko-KR') + '조';
   if (a >= 9.9995e11) return s + (a / 1e12).toFixed(a >= 9.95e12 ? 0 : 1).replace(/\.0$/, '') + '조';
   if (a >= 99995000) return s + (a / 1e8).toFixed(a >= 9.95e8 ? 0 : 1).replace(/\.0$/, '') + '억';
-  if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString('ko-KR') + '만';
+  if (a >= 99500) return s + Math.round(a / 1e4).toLocaleString('ko-KR') + '만';
+  if (a >= 1e4) return s + (a / 1e4).toFixed(1).replace(/\.0$/, '') + '만'; // 1만 5천이 2만으로 보이지 않게
   return Math.round(n).toLocaleString('ko-KR');
 }
 const pct = (a, b) => (b > 0 ? (a / b * 100) : 0);
@@ -962,11 +963,12 @@ async function wgPreviews() {
 /* ───────── 이벤트 ───────── */
 const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return ymOf(d) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()); };
 const num = v => { // 소수점 아래는 버리고, 맨 앞의 -만 부호로 인정
-  const t = String(v).split('.')[0], n = Math.min(MAX, +t.replace(/\D/g, '') || 0);
+  const t = String(v).normalize('NFKC').split('.')[0], n = Math.min(MAX, +t.replace(/\D/g, '') || 0);
   return n && /^\D*[-−]/.test(t) ? -n : n;
 };
+const rateOf = v => parseFloat((v.normalize('NFKC').replace(',', '.').match(/-?\d*\.?\d+/) || [0])[0]) || 0; // '연 3.5%'처럼 붙여 넣어도 숫자만 읽음
 function moneyInput(el) { // 천 단위 쉼표를 넣으면서 커서 위치를 유지
-  const raw = el.value;
+  const raw = el.value.normalize('NFKC'); // 전각 숫자도 받음
   if (!/\d/.test(raw)) { el.value = /[-−]/.test(raw) ? '-' : ''; return 0; }
   const right = raw.slice(el.selectionEnd).replace(/\D/g, '').length, n = num(raw), out = n.toLocaleString('ko-KR');
   if (out === raw) return n;
@@ -1047,7 +1049,7 @@ document.addEventListener('click', e => {
     case 'saveacc': {
       const g = f => $('[data-acc="' + f + '"]').value, bal = num(g('balance'));
       if (!g('bank').trim() && !g('name').trim()) return toast('은행이나 상품명을 입력해 주세요');
-      const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, cost: Math.max(0, num(g('cost'))), rate: Math.max(0, Math.min(999, parseFloat(g('rate').replace(',', '.')) || 0)), monthly: Math.max(0, num(g('monthly'))), start: g('start'), maturity: g('maturity'), comp: g('comp'), tax: g('tax'), memo: g('memo').trim(), color: g('color') };
+      const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, cost: Math.max(0, num(g('cost'))), rate: Math.max(0, Math.min(999, rateOf(g('rate')))), monthly: Math.max(0, num(g('monthly'))), start: g('start'), maturity: g('maturity'), comp: g('comp'), tax: g('tax'), memo: g('memo').trim(), color: g('color') };
       if ([o.start, o.maturity].some(v => v && !isYmd(v))) return toast('날짜의 연도를 확인해 주세요 (2099년까지)');
       if (isDep(o) && o.start && o.maturity && o.maturity <= o.start) return toast('만기일이 가입일보다 빨라요');
       let ac; if (U.edit === 'new') { ac = { id: 'a' + Date.now(), hist: {}, ...o }; S.accounts.push(ac); } else { ac = S.accounts.find(y => y.id === U.edit); Object.assign(ac, o); }
@@ -1084,7 +1086,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const pf = e.target.dataset.proj;
   if (pf) {
-    if (pf === 'rate') S.proj.rate = Math.max(0, Math.min(30, parseFloat(e.target.value.replace(',', '.')) || 0));
+    if (pf === 'rate') S.proj.rate = Math.max(0, Math.min(30, rateOf(e.target.value)));
     else { const n = moneyInput(e.target); S.proj[pf] = pf === 'add' ? Math.max(0, n) : /\d/.test(e.target.value) ? n : null; }
     save();
     const old = $('#projout [data-plot]'); if (old) PLOTS.length = +old.dataset.plot; // 예측 그래프는 늘 마지막에 그려지므로 그 자리에 다시 넣음
