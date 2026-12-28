@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1286,7 +1286,8 @@ function ntfCard() {
 }
 const focusLog = () => { const i = $('[data-log="a"]'); if (i) i.focus({ preventScroll: true }); };
 function openView(r) { // 위젯을 눌러 들어온 화면으로 이동
-  const v = r && r.view; if (!VIEWS[v] || !leaveOk(...FORMS)) return; late();
+  const v = r && r.view; if (v === 'log' && U.view === 'log' && dirty('log')) return focusLog(); // 적던 지출이 있으면 이어서 적게 함
+  if (!VIEWS[v] || !leaveOk(...FORMS)) return; late();
   U.view = v; closeForms(); if (v === 'input' || v === 'log') U.inYm = isYm(r.ym || '') ? r.ym : ymOf(now); if (v === 'perk') { U.cap = wcap(); U.pYear = now.getFullYear(); }
   render(true); scrollTo(0, 0); if (v === 'log') focusLog();
 }
@@ -1364,7 +1365,7 @@ document.addEventListener('click', e => {
       const g = f => $('[data-log="' + f + '"]').value, o = { d: g('d'), c: g('c'), a: num(g('a')), m: g('m').trim() }, old = S.log.find(x => x.id === U.log);
       if (o.a <= 0) { toast('금액을 입력해 주세요'); return focusLog(); }
       if (!isYmd(o.d)) return toast('날짜를 확인해 주세요');
-      if (o.d > dstr(new Date())) return toast('오늘까지의 지출만 적을 수 있어요');
+      if (o.d > dstr(new Date()) && !(old && old.d === o.d)) return toast('오늘까지의 지출만 적을 수 있어요');
       if (!catOf(o.c)) return toast('항목을 골라 주세요');
       if ((mget(o.d.slice(0, 7)).amounts[o.c] || 0) + o.a > MAX) return toast('금액이 너무 커요');
       let did = [];
