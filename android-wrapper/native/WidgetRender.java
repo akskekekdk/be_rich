@@ -418,16 +418,17 @@ final class WidgetRender {
     static String shortNum(double v) {
         double a = Math.abs(v);
         String s = v < 0 ? "-" : "";
-        if (a >= 1e16) return s + NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(a / 1e12)) + "조";
-        if (a >= 9.9995e11) return s + unit(a / 1e12, a >= 9.95e12) + "조";
-        if (a >= 99995000) return s + unit(a / 1e8, a >= 9.95e8) + "억";
-        if (a >= 1e4 && a < 99500) return s + unit(a / 1e4, false) + "만";
+        if (a >= 9.95e12) return s + NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(a / 1e12)) + "조";
+        if (a >= 9.9995e11) return s + unit(a / 1e12) + "조";
+        if (a >= 9.95e8) return s + NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(a / 1e8)) + "억";
+        if (a >= 99995000) return s + unit(a / 1e8) + "억";
+        if (a >= 1e4 && a < 99500) return s + unit(a / 1e4) + "만";
         if (a >= 1e4) return s + NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(a / 1e4)) + "만";
         return NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(v)) + "원";
     }
 
-    private static String unit(double v, boolean whole) {
-        String s = String.format(Locale.US, whole ? "%.0f" : "%.1f", v);
+    private static String unit(double v) {
+        String s = String.format(Locale.US, "%.1f", v);
         return s.endsWith(".0") ? s.substring(0, s.length() - 2) : s;
     }
 

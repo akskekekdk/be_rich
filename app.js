@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.8';
+const APP_VERSION = '1.4.9';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -36,7 +36,7 @@ const isYmd = v => /^(19|20)\d\d-(0[1-9]|1[0-2])-\d\d$/.test(v) && +v.slice(8) >
 // 저장 데이터나 백업에 빠지거나 잘못된 값이 있어도 화면이 멈추지 않게 정리
 function norm(d) {
   const base = defaults(), obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
+  const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && !Array.isArray(x)) : [];
   const n = v => { v = typeof v === 'string' ? Number(v.replace(/[,\s원]/g, '')) : typeof v === 'number' ? v : 0; return isFinite(v) ? Math.max(-SAFE, Math.min(SAFE, v)) : 0; }, str = v => v == null ? '' : String(v);
   const sid = v => str(v).replace(/[^\w-]/g, ''), col = (c, f) => /^#[0-9a-f]{6}$/i.test(c) ? c : f;
   const map = (o, key, f) => Object.fromEntries(Object.entries(obj(o)).filter(([k]) => key(k)).map(([k, v]) => [sid(k), f(v)]));
@@ -130,9 +130,10 @@ const UNALLOC = { id: '_un', name: '미배정', color: '#74829c' };
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
 function short(n) {
   const a = Math.abs(n), s = n < 0 ? '-' : '';
-  if (a >= 1e16) return s + Math.round(a / 1e12).toLocaleString('ko-KR') + '조';
-  if (a >= 9.9995e11) return s + (a / 1e12).toFixed(a >= 9.95e12 ? 0 : 1).replace(/\.0$/, '') + '조';
-  if (a >= 99995000) return s + (a / 1e8).toFixed(a >= 9.95e8 ? 0 : 1).replace(/\.0$/, '') + '억';
+  if (a >= 9.95e12) return s + Math.round(a / 1e12).toLocaleString('ko-KR') + '조';
+  if (a >= 9.9995e11) return s + (a / 1e12).toFixed(1).replace(/\.0$/, '') + '조';
+  if (a >= 9.95e8) return s + Math.round(a / 1e8).toLocaleString('ko-KR') + '억';
+  if (a >= 99995000) return s + (a / 1e8).toFixed(1).replace(/\.0$/, '') + '억';
   if (a >= 99500) return s + Math.round(a / 1e4).toLocaleString('ko-KR') + '만';
   if (a >= 1e4) return s + (a / 1e4).toFixed(1).replace(/\.0$/, '') + '만'; // 1만 5천이 2만으로 보이지 않게
   return Math.round(n).toLocaleString('ko-KR');

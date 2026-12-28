@@ -36,6 +36,12 @@ public class PluginTest {
     for (Widgets.Type t : Widgets.Type.values()) { PluginCall k = call("type", t.name()); p.preview(k); byte[] b = Base64.decode(got(k).getString("png"), Base64.DEFAULT); Bitmap i = BitmapFactory.decodeByteArray(b, 0, b.length); assertEquals(t.w * 2, i.getWidth()); assertEquals(t.h * 2, i.getHeight()); }
     PluginCall k = call("type", "zz"); p.preview(k); verify(k).reject("type");
   }
+  /** 줄임 금액 표기가 앱(tests/r16.js의 표)과 같음 */
+  @Test public void shortAmountsMatchApp() {
+    Object[][] v = {{10000d, "1만"}, {10499d, "1만"}, {10500d, "1.1만"}, {99499d, "9.9만"}, {99500d, "10만"}, {1234567d, "123만"}, {99994999d, "9,999만"}, {99995000d, "1억"}, {149999999d, "1.5억"}, {994999999d, "9.9억"}, {995000000d, "10억"}, {999949999999d, "9,999억"}, {999950000000d, "1조"}, {9949999999999d, "9.9조"}, {9950000000000d, "10조"}, {9999000000000000d, "9,999조"}, {1e16, "10,000조"}};
+    for (Object[] o : v) { assertEquals(o[1], WidgetRender.shortNum((Double) o[0])); assertEquals("-" + o[1], WidgetRender.shortNum(-(Double) o[0])); }
+    assertEquals("9,999원", WidgetRender.shortNum(9999)); assertEquals("0원", WidgetRender.shortNum(0));
+  }
   @Test public void pinReportsSupport() {
     for (boolean ok : new boolean[]{true, false}) { m.setRequestPinAppWidgetSupported(ok); PluginCall k = call("type", "goal"); p.pin(k); assertEquals(ok, got(k).getBool("ok")); }
     PluginCall k = call("type", "zz"); p.pin(k); assertEquals(false, got(k).getBool("ok"));
