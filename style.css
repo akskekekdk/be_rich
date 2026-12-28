@@ -26,7 +26,7 @@ main{flex:1;min-width:0;padding:calc(18px + var(--top)) calc(16px + var(--rgt)) 
 @media(min-width:900px){
   .nav{top:0;bottom:auto;right:auto;width:calc(210px + var(--lft));height:100vh;overflow-y:auto;flex-direction:column;justify-content:flex-start;gap:6px;padding:calc(22px + var(--top)) 14px 22px calc(14px + var(--lft));border-top:0;border-right:1px solid var(--line)}
   .nav .brand{display:flex;gap:10px;align-items:center;margin-bottom:22px;padding:0 6px}
-  .brand b{display:block;font-size:18px;letter-spacing:-.5px}.brand small{color:var(--acc);font-size:10px;letter-spacing:3px}
+  .brand b{display:block;font-size:18px;letter-spacing:-.5px}.brand small{color:var(--acc-ink);font-size:10px;letter-spacing:3px}
   .nav button{flex-direction:row;gap:12px;font-size:14px;padding:11px 14px;width:100%}
   .nav button.on{background:var(--panel2);box-shadow:inset 3px 0 0 var(--acc)}
   main{margin-left:calc(210px + var(--lft));padding:calc(30px + var(--top)) calc(34px + var(--rgt)) 50px 34px;max-width:none}
