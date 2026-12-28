@@ -271,7 +271,7 @@ final class WidgetRender {
             y += 32;
             n++;
         }
-        if (n == 0) center("예정된 이체나 만기가 없어요");
+        if (n == 0) center("예정된 일정이 없어요");
     }
 
     private void accounts() {

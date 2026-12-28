@@ -2,5 +2,6 @@
   "appId": "com.berich.app",
   "appName": "부자되기",
   "webDir": "www",
-  "server": { "androidScheme": "https" }
+  "server": { "androidScheme": "https" },
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_berich", "iconColor": "#199e70" } }
 }

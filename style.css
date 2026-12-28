@@ -148,11 +148,11 @@ input[type=month],.sel,.txt{background:var(--bg);border:1px solid var(--line);bo
 .tips li:before{content:'';position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--acc)}
 .memo{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);color:var(--mut);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .hbars{display:grid;gap:14px;padding:6px 0}
-.hb{display:grid;grid-template-columns:76px 1fr 62px;align-items:center;gap:10px;font-size:13px}
+.hb{display:grid;grid-template-columns:5.85em 1fr 4.8em;align-items:center;gap:10px;font-size:13px}
 .hb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hb div{border-left:1px solid var(--line)}
 .hb i{display:block;height:18px;border-radius:0 4px 4px 0;min-width:2px}
-.hb b{text-align:right}
+.hb b{text-align:right;white-space:nowrap}
 .flow{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;background:var(--line)}
 .flow:has(i){background:none}
 .flow i{border-radius:2px}
@@ -275,7 +275,7 @@ html{scroll-padding:calc(var(--top) + 12px) 0 calc(var(--bot) + 92px)}
 /* 표의 이름 칸은 한글 다섯 자가 들어갈 만큼 남기고, 그래도 넘치면 fit()이 표 전체를 조금 줄임 */
 .card table:not(.tbl table) td:first-child{min-width:6.7em}.card table.tight td:first-child{min-width:0}
 .acc{flex-wrap:wrap}.acc .ai{flex:1 1 5.4em}.acc .ab{margin-left:auto}
-/* ── 임직원 할인 한도 ── */
+/* ── 연간 한도 ── */
 :root{--rest:color-mix(in srgb,var(--mut) 28%,var(--panel))}
 .pk{display:grid;grid-template-columns:2.15em minmax(0,1fr) minmax(0,1fr) 3.7em;gap:6px;align-items:center;padding:3px 0;font-size:14px}
 .pk>span{white-space:nowrap}.pk input{width:100%;min-width:0;text-align:right;padding:9px 7px;font-size:16px;font-variant-numeric:tabular-nums}.pk input:focus{border-color:var(--acc)}
@@ -287,3 +287,21 @@ html{scroll-padding:calc(var(--top) + 12px) 0 calc(var(--bot) + 92px)}
 @media(max-width:359px){.pk{grid-template-columns:2.15em minmax(0,1fr) minmax(0,1fr)}.pk>b:last-child{display:none}}
 /* 휴대폰을 가로로 눕힌 낮은 화면: 옆 메뉴가 모두 보이게 줄임 */
 @media(min-width:900px) and (max-height:480px){.nav{gap:2px;padding-top:calc(10px + var(--top));padding-bottom:10px}.nav .brand{display:none}.nav button{padding:8px 14px}}
+
+/* ── v1.6 한도 고르기·고정비 목록·일정·알림·결산 ── */
+.caps{flex-wrap:wrap}.caps button{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.one .pk{grid-template-columns:2.15em minmax(0,1fr)}.one .pk>b:last-child{display:none}.one .pk.ft b{padding-right:8px;font-size:14px}
+.pk.hd span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fx{display:block;width:100%;text-align:right;font-size:12px;padding:4px 14px 8px;margin:-10px 0 -4px}
+.sb,.ev,.nt,.rp{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:14px}
+.ch+.ev,.trs+.sb,h2+.nt,h2+.rp{border-top:0;padding-top:2px}
+.sb{cursor:pointer}.sb.off{opacity:.5}
+.sb>div,.ev>div,.nt>div{flex:1;min-width:0}.sb small,.ev small,.nt small,.rp small{display:block;color:var(--mut);font-size:12px;margin-top:3px;font-weight:400}
+.sb,.ev{flex-wrap:wrap;row-gap:4px}.sb>div,.ev>div{flex:1 1 7.5em}.sb>b,.ev>b{white-space:nowrap;margin-left:auto}#padv{white-space:nowrap}.ev .st{flex:none;min-width:46px;text-align:center}
+.evm{border:0;margin:0}.evm summary{padding:10px 0 0}
+.rp{justify-content:space-between;align-items:flex-start}.rp>span{color:var(--mut);white-space:nowrap}.rp>div{text-align:right;min-width:0}
+.warnt{color:var(--warn);margin:4px 0 8px}
+.yb{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;margin-bottom:14px;border-radius:var(--r);border:1px solid var(--line);color:var(--txt);background:linear-gradient(100deg,color-mix(in srgb,var(--acc) 20%,var(--panel)),var(--panel))}
+.yb span{flex:1;min-width:0}.yb b{display:block;font-size:15px}.yb small{display:block;color:var(--mut);font-size:12px;margin-top:3px}.yb i{font-style:normal;color:var(--mut);font-size:20px}.yb svg{flex:none;color:var(--acc-ink)}
+.btn.sm{padding:8px 12px;min-height:38px;font-size:13px}
+@media(max-width:299px){.cat .txt{padding-left:4px;padding-right:2px;font-size:13px}.ev{gap:8px}.sb>div,.ev>div{flex-basis:6.5em}}
