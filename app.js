@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.7.2';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -947,7 +947,7 @@ function projOut() {
   return `<div class="pj"><div><small>${p.years}년 뒤 지금대로</small><b class="num amt">${short(A[n])}원</b><em>이 중 수익 <span class="amt">${short(gain)}원</span></em></div>
     ${p.add ? `<div class="hi"><small>월 <span class="amt">${short(p.add)}원</span> 더 모으면</small><b class="num amt">${short(B[n])}원</b><em class="up">▲ <span class="amt">${short(B[n] - A[n])}원</span></em></div>` : ''}</div>
     <div class="chart">${seriesChart(ys.map(y => y0 + y + ''), series, 'line', goals[0] && { name: goals[0].name, value: goals[0].target })}</div>
-    ${marks.length ? `<table class="pjt"><tr><th>${goals.length ? '목표' : '금액'}</th><th>지금대로</th>${p.add ? '<th>더 모으면</th>' : ''}</tr>${marks.map(([name, t]) => { const a = hit(A, t), b = hit(B, t); return `<tr><td>${esc(name)}</td><td>${when(a)}</td>${p.add ? `<td>${when(b)}${a !== null && b !== null && a > b ? `<br><small class="up">${a - b >= 12 ? Math.floor((a - b) / 12) + '년 ' : ''}${(a - b) % 12 ? (a - b) % 12 + '개월 ' : ''}빨라요</small>` : ''}</td>` : ''}</tr>`; }).join('')}</table>` : ''}`;
+    ${marks.length ? `<table class="pjt"><tr><th>${goals.length ? '목표' : '금액'}</th><th>지금대로</th>${p.add ? '<th>더 모으면</th>' : ''}</tr>${marks.map(([name, t]) => { const a = hit(A, t), b = hit(B, t); return `<tr><td${goals.length ? '' : ' class="amt"'}>${esc(name)}</td><td>${when(a)}</td>${p.add ? `<td>${when(b)}${a !== null && b !== null && a > b ? `<br><small class="up">${a - b >= 12 ? Math.floor((a - b) / 12) + '년 ' : ''}${(a - b) % 12 ? (a - b) % 12 + '개월 ' : ''}빨라요</small>` : ''}</td>` : ''}</tr>`; }).join('')}</table>` : ''}`;
 }
 function projCard() {
   const p = S.proj, f = n => n ? n.toLocaleString('ko-KR') : '';
@@ -1497,6 +1497,7 @@ document.addEventListener('input', e => {
     const old = $('#projout [data-plot]'); if (old) PLOTS.length = +old.dataset.plot; // 예측 그래프는 늘 마지막에 그려지므로 그 자리에 다시 넣음
     $('#projout').innerHTML = projOut(); fit(); return;
   }
+  if (e.target.id === 'opening') { S.opening = moneyInput(e.target); save(); return; } // ±로 바꾼 값은 change가 오지 않으므로 바로 저장
   if (e.target.dataset.money !== undefined) { moneyInput(e.target); return; }
   if (e.target.id === 'pklimit') { // 비우면 기본 한도로. 직접 만든 한도는 기본값이 없으므로 그대로 둠
     const c = capGet(), n = Math.max(0, moneyInput(e.target)); c.box.limit = n || (c.id === 'perk' ? PERK_LIMIT : (CAP_DEF().find(x => x.id === c.id) || c.box).limit); save(); updatePerk(); return; }
