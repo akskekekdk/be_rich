@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -663,7 +663,7 @@ function updateRemain() {
 /* ───────── 임직원 할인 한도 ───────── */
 // 남은 달: 이번 달부터 12월까지 가운데 아직 사용액을 적지 않은 달. 지난달의 빈칸은 쓰지 않은 것으로 봄
 function perkInfo(y) {
-  const ks = keysOfYear(y), P = S.perk.months, cur = ymOf(now), limit = S.perk.limit;
+  const ks = keysOfYear(y), P = S.perk.months, cur = ymOf(new Date()), limit = S.perk.limit;
   const by = SHOPS.map(([s]) => ks.reduce((a, k) => a + ((P[k] || {})[s] || 0), 0)), used = by.reduce((a, b) => a + b, 0);
   const left = ks.filter(k => k >= cur && !P[k]).map(k => +k.slice(5)), rest = limit - used;
   return { ks, by, used, limit, rest, left, past: ks[11] < cur, p: limit > 0 ? used / limit * 100 : 0, avg: left.length ? Math.floor(Math.max(0, rest) / left.length) : null };
@@ -679,7 +679,7 @@ function perkOut() {
     <div><small>${over ? '한도 초과' : i.past ? '쓰지 않은 한도' : '남은 한도'}</small><b class="num amt ${over ? 'down' : ''}">${won(Math.abs(i.rest))}</b><em>${over ? '한도를 넘었어요' : pctS(100 - Math.min(100, i.p)) + ' 남음'}</em></div>${tile}</div>`;
 }
 function viewPerk() {
-  const y = U.pYear, i = perkInfo(y), cur = ymOf(now);
+  const y = U.pYear, i = perkInfo(y), cur = ymOf(new Date());
   const rows = i.ks.map(k => { const m = +k.slice(5), v = S.perk.months[k] || {}; return `<div class="pk ${k === cur ? 'now' : ''}"><span>${m}월</span>${SHOPS.map(([s, name]) => `<input class="txt" inputmode="numeric" data-pk="${k}" data-shop="${s}" aria-label="${m}월 ${name}" value="${v[s] === undefined ? '' : v[s].toLocaleString('ko-KR')}" placeholder="-">`).join('')}<b class="num amt" data-pks="${k}">${short(pkSum(k))}</b></div>`; }).join('');
   return `
   <div class="bar"><h1 style="font-size:20px">임직원 할인</h1>
@@ -1202,7 +1202,9 @@ render(true);
 if (applied) toast(`자동이체 ${applied}건을 잔액에 반영했어요`);
 // 앱을 켜 둔 채 날짜가 바뀌면 오늘 날짜와 이체를 반영 (입력 중이면 끝난 뒤에)
 function rollover() {
-  if (document.hidden || dstr(new Date()) === dstr(now) || U.edit || U.goal || U.bud || U.tr || isTyping()) return;
+  if (document.hidden || dstr(new Date()) === dstr(now)) return;
+  if (U.view === 'perk' && isTyping()) updatePerk(); // 할인 칸에 적는 중이면 남은 달 계산만 새 날짜로 맞춤
+  if (U.edit || U.goal || U.bud || U.tr || isTyping()) return;
   catchUp();
 }
 const late = () => { if (dstr(new Date()) !== dstr(now)) catchUp(); }; // 자동 확인(30초)을 기다리지 않고 바로 반영

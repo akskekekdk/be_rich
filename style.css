@@ -4,6 +4,8 @@
   --acc:#22d3ee;--acc2:#a3e635;--on-acc:#04222a;--bad:#fb7185;--good:#4ade80;--warn:#fbbf24;--acc-ink:var(--acc);--acc2-ink:var(--acc2);--r:20px;
   --top:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px),var(--sat-extra,0px));
   --bot:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px));
+  --lft:max(env(safe-area-inset-left,0px),var(--safe-area-inset-left,0px));
+  --rgt:max(env(safe-area-inset-right,0px),var(--safe-area-inset-right,0px));
   color-scheme:dark;
   font-family:Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Segoe UI",system-ui,sans-serif;
 }
@@ -15,19 +17,19 @@ button{cursor:pointer;background:none;border:0}
 .num{font-variant-numeric:tabular-nums}
 
 .app{display:flex;min-height:100vh}
-.nav{position:fixed;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);bottom:0;left:0;right:0;display:flex;justify-content:space-around;padding:6px 6px calc(6px + var(--bot))}
+.nav{position:fixed;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);bottom:0;left:0;right:0;display:flex;justify-content:space-around;padding:6px calc(6px + var(--rgt)) calc(6px + var(--bot)) calc(6px + var(--lft))}
 .nav .brand{display:none}
 .nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 10px;border-radius:12px;color:var(--mut);font-size:11px}
 .nav button i{font-style:normal;font-size:18px}
 .nav button.on{color:var(--acc-ink);font-weight:700}
-main{flex:1;min-width:0;padding:calc(18px + var(--top)) 16px calc(96px + var(--bot));max-width:1100px;margin:0 auto;width:100%}
+main{flex:1;min-width:0;padding:calc(18px + var(--top)) calc(16px + var(--rgt)) calc(96px + var(--bot)) calc(16px + var(--lft));max-width:1100px;margin:0 auto;width:100%}
 @media(min-width:900px){
-  .nav{top:0;bottom:auto;right:auto;width:210px;height:100vh;flex-direction:column;justify-content:flex-start;gap:6px;padding:22px 14px;border-top:0;border-right:1px solid var(--line)}
+  .nav{top:0;bottom:auto;right:auto;width:calc(210px + var(--lft));height:100vh;overflow-y:auto;flex-direction:column;justify-content:flex-start;gap:6px;padding:calc(22px + var(--top)) 14px 22px calc(14px + var(--lft));border-top:0;border-right:1px solid var(--line)}
   .nav .brand{display:flex;gap:10px;align-items:center;margin-bottom:22px;padding:0 6px}
   .brand b{display:block;font-size:18px;letter-spacing:-.5px}.brand small{color:var(--acc);font-size:10px;letter-spacing:3px}
   .nav button{flex-direction:row;gap:12px;font-size:14px;padding:11px 14px;width:100%}
   .nav button.on{background:var(--panel2);box-shadow:inset 3px 0 0 var(--acc)}
-  main{margin-left:210px;padding:calc(30px + var(--top)) 34px 50px;max-width:none}
+  main{margin-left:calc(210px + var(--lft));padding:calc(30px + var(--top)) calc(34px + var(--rgt)) 50px 34px;max-width:none}
   .app>main>*{max-width:1000px}
 }
 
@@ -283,3 +285,5 @@ html{scroll-padding:calc(var(--top) + 12px) 0 calc(var(--bot) + 92px)}
 .hide .pk input:not(:focus){filter:blur(8px)}
 .slim .pk{grid-template-columns:2.15em minmax(0,1fr) minmax(0,1fr)}.slim .pk>b:last-child{display:none}
 @media(max-width:359px){.pk{grid-template-columns:2.15em minmax(0,1fr) minmax(0,1fr)}.pk>b:last-child{display:none}}
+/* 휴대폰을 가로로 눕힌 낮은 화면: 옆 메뉴가 모두 보이게 줄임 */
+@media(min-width:900px) and (max-height:480px){.nav{gap:2px;padding-top:calc(10px + var(--top));padding-bottom:10px}.nav .brand{display:none}.nav button{padding:8px 14px}}
