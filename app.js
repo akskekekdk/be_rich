@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.2';
+const APP_VERSION = '1.4.3';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -93,11 +93,21 @@ const fixS = () => {
 S = load(); fixS();
 const txtColor = () => getComputedStyle(document.documentElement).getPropertyValue('--txt').trim() || '#e8eef8';
 const onColor = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) > 150 ? '#04141a' : '#ffffff'; };
+// 고른 색이 배경에 묻히면 대비가 min 이상이 될 때까지만 밝게(라이트에서는 어둡게) 보정. 잘 보이는 색은 그대로
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const lum = h => rgb(h).map(v => (v /= 255) <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+function legible(hex, bg, min) {
+  const to = lum(bg) < .2 ? 255 : 0, L = lum(bg), c = rgb(hex); let out = hex;
+  for (let t = 0; t <= 20; t++) { out = '#' + c.map(v => Math.round(v + (to - v) * t / 20).toString(16).padStart(2, '0')).join(''); const x = lum(out); if ((Math.max(x, L) + .05) / (Math.min(x, L) + .05) >= min) break; }
+  return out;
+}
 const isLight = () => S.theme.mode === 'light' || (S.theme.mode === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
 function applyTheme() {
   const t = S.theme, root = document.documentElement, light = isLight();
   root.dataset.theme = light ? 'light' : 'dark';
-  root.style.setProperty('--acc', t.acc); root.style.setProperty('--acc2', t.acc2); root.style.setProperty('--on-acc', onColor(t.acc));
+  const pan = light ? '#ffffff' : '#111826', acc = legible(t.acc, pan, light ? 1.4 : 2), acc2 = legible(t.acc2, pan, light ? 1.4 : 2);
+  root.style.setProperty('--acc', acc); root.style.setProperty('--acc2', acc2); root.style.setProperty('--on-acc', onColor(acc));
+  [['--acc-ink', t.acc], ['--acc2-ink', t.acc2]].forEach(([k, c]) => light ? root.style.removeProperty(k) : root.style.setProperty(k, legible(c, pan, 4.5)));
   root.classList.toggle('hide', !!S.hide);
   root.style.setProperty('--sat-extra', (NATIVE ? t.pad : 0) + 'px');
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
@@ -1076,7 +1086,9 @@ document.addEventListener('input', e => {
   if (pf) {
     if (pf === 'rate') S.proj.rate = Math.max(0, Math.min(30, parseFloat(e.target.value.replace(',', '.')) || 0));
     else { const n = moneyInput(e.target); S.proj[pf] = pf === 'add' ? Math.max(0, n) : /\d/.test(e.target.value) ? n : null; }
-    save(); $('#projout').innerHTML = projOut(); return;
+    save();
+    const old = $('#projout [data-plot]'); if (old) PLOTS.length = +old.dataset.plot; // 예측 그래프는 늘 마지막에 그려지므로 그 자리에 다시 넣음
+    $('#projout').innerHTML = projOut(); return;
   }
   if (e.target.dataset.money !== undefined) { moneyInput(e.target); return; }
   const th = e.target.dataset.theme;

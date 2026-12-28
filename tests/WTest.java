@@ -29,6 +29,7 @@ public class WTest {
     // 앱을 안 열고 달이 바뀐 경우
     png("M_budget", WidgetRender.draw("budget", 140, 140, 1.5f, j(S), true, new SimpleDateFormat("yyyy-MM-dd").parse("2027-01-02"))); png("M_events", WidgetRender.draw("events", 280, 140, 1.5f, j(S), true, new SimpleDateFormat("yyyy-MM-dd").parse("2027-01-02"))); png("M_total", WidgetRender.draw("total", 280, 130, 1.5f, j(S), true, new SimpleDateFormat("yyyy-MM-dd").parse("2027-01-02")));
   }
+  @Test public void darkAccent() throws Exception { String[][] c = {{"dark", "#000080", "#000000"}, {"light", "#ffffff", "#ffff00"}}; for (int i = 0; i < 2; i++) for (Widgets.Type t : Widgets.Type.values()) png("C" + i + "_" + t, WidgetRender.draw(t.name(), t.w, t.h, 1.5f, j(S).put("mode", c[i][0]).put("acc", c[i][1]).put("acc2", c[i][2]), true, NOW)); }
   /** 앱이 실제로 만든 위젯 자료(JSON 폴더)를 모든 위젯·여러 크기로 그림 */
   @Test public void realData() throws Exception {
     File[] fs = new File(OUT + "/../json").listFiles(); if (fs == null) return; Date d = new SimpleDateFormat("yyyy-MM-dd").parse("2026-02-10");

@@ -52,9 +52,10 @@ final class WidgetRender {
         mut = dark ? 0xFF93A2BC : 0xFF58688A;
         good = dark ? 0xFF4ADE80 : 0xFF0B7A3E;
         bad = dark ? 0xFFFB7185 : 0xFFC81E45;
-        acc = color(data == null ? "" : data.optString("acc"), 0xFF22D3EE);
-        acc2 = color(data == null ? "" : data.optString("acc2"), 0xFFA3E635);
-        ink = dark ? acc : mix(acc, 0xFF0B1220, .5f);
+        int a0 = color(data == null ? "" : data.optString("acc"), 0xFF22D3EE), b0 = color(data == null ? "" : data.optString("acc2"), 0xFFA3E635);
+        acc = legible(a0, bg, dark ? 2 : 1.4);
+        acc2 = legible(b0, bg, dark ? 2 : 1.4);
+        ink = dark ? legible(a0, bg, 4.5) : mix(acc, 0xFF0B1220, .5f);
         today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now);
         fresh = data != null && data.optString("at").startsWith(today.substring(0, 7)); // 달이 바뀐 뒤 앱을 안 열었으면 증감을 숨김
         diff = fresh ? data.optLong("diff") : 0;
@@ -385,6 +386,22 @@ final class WidgetRender {
     }
 
     private static int color(String s, int def) { try { return s.isEmpty() ? def : Color.parseColor(s); } catch (Exception e) { return def; } }
+
+    /** 고른 색이 배경에 묻히면 대비가 min 이상이 될 때까지만 보정 (앱 화면과 같은 규칙) */
+    private static int legible(int color, int bg, double min) {
+        double b = lum(bg);
+        int to = b < .2 ? 0xFFFFFFFF : 0xFF000000, out = color;
+        for (int i = 0; i <= 20; i++) {
+            out = mix(color, to, i / 20f);
+            double x = lum(out);
+            if ((Math.max(x, b) + .05) / (Math.min(x, b) + .05) >= min) break;
+        }
+        return out;
+    }
+
+    private static double lum(int c) { return .2126 * lin(Color.red(c)) + .7152 * lin(Color.green(c)) + .0722 * lin(Color.blue(c)); }
+
+    private static double lin(int v) { double x = v / 255.0; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }
 
     private static int alpha(int color, int a) { return (color & 0xFFFFFF) | a << 24; }
 
