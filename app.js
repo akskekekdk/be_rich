@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.9';
+const APP_VERSION = '1.4.10';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -537,7 +537,7 @@ function viewAcct() {
   const sumK = ks => A.filter(x => ks.includes(x.kind)).reduce((s, x) => s + x.balance, 0);
   const inv = A.filter(x => x.cost > 0 && isInv(x)), cost = inv.reduce((s, x) => s + x.cost, 0), val = inv.reduce((s, x) => s + x.balance, 0);
   let main;
-  if (!A.length) main = '<div class="empty">아직 등록한 계좌가 없어요.<br>위의 ‘+ 계좌 추가’로 통장과 적금을 등록해 보세요.</div>';
+  if (!A.length) main = '<div class="empty">아직 등록한 계좌가 없어요.<br>위의 ‘+ 계좌 추가’&#8288;로 통장과 적금을 등록해 보세요.</div>';
   else if (U.aview === 'kind') main = pieChart(KINDS.map(k => ({ name: k[1], color: k[2], value: sumK([k[0]]) })), '총 잔액', short(tot));
   else if (U.aview === 'bank') {
     const m = {}; A.forEach(x => m[x.bank || '기타'] = (m[x.bank || '기타'] || 0) + x.balance);
@@ -553,7 +553,7 @@ function viewAcct() {
   }
   const list = [...A].sort((p, q) => q.balance - p.balance).map(x => {
     const k = kindOf(x.kind), gain = x.cost > 0 && isInv(x) ? x.balance - x.cost : null, bits = [x.rate ? `연 ${x.rate}%` : '', x.monthly ? `월 ${amt(x.monthly)}` : '', x.maturity ? `만기 ${x.maturity} (${dday(x.maturity)})` : '', esc(x.memo || '')].filter(Boolean).join(' · ');
-    return `<div class="acc" role="button" tabindex="0" data-act="edit" data-v="${x.id}"><i style="background:${x.color}">${esc(ini(x))}</i><div class="ai"><b>${esc(x.bank || '-')} <span style="font-weight:500">${esc(x.name)}</span></b><small>${k[1]}${bits ? ' · ' + bits : ''}</small></div><div class="num ab"><span class="amt">${won(x.balance)}</span><small>${gain === null ? pctS(pct(x.balance, tot)) : `<span class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '▲' : '▼'} ${pctS(Math.abs(gain) / x.cost * 100)}</span>`}</small></div></div>`;
+    return `<div class="acc" role="button" tabindex="0" data-act="edit" data-v="${x.id}"><i style="background:${x.color}">${esc(ini(x))}</i><div class="ai"><b>${x.bank ? esc(x.bank) + ` <span style="font-weight:500">${esc(x.name)}</span>` : esc(x.name)}</b><small>${k[1]}${bits ? ' · ' + bits : ''}</small></div><div class="num ab"><span class="amt">${won(x.balance)}</span><small>${gain === null ? pctS(pct(x.balance, tot)) : `<span class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '▲' : '▼'} ${pctS(Math.abs(gain) / x.cost * 100)}</span>`}</small></div></div>`;
   }).join('');
   return `
   ${hero('내 계좌 총 잔액', tot, `계좌 ${A.length}개 · 월 납입 ${amt(A.reduce((s, x) => s + (x.monthly || 0), 0))}${cost ? ` · 투자 수익 <b class="${val >= cost ? 'up' : 'down'}">${val >= cost ? '▲' : '▼'} <span class="amt">${short(Math.abs(val - cost))}</span> (${pctS(Math.abs(val - cost) / cost * 100)})</b>` : ''}`)}
@@ -700,7 +700,7 @@ function projCard() {
     <div class="field"><label>추가 저축</label><input inputmode="numeric" data-proj="add" value="${f(p.add)}" placeholder="0"><u>원</u></div>
     <div class="field"><label>연 수익률</label><input inputmode="decimal" data-proj="rate" value="${p.rate || ''}" placeholder="0"><u>%</u></div></div>
     ${chips([[5, '5년'], [10, '10년'], [20, '20년'], [30, '30년']], p.years, 'pyears')}<div id="projout">${projOut()}</div>
-    <p class="note">지금 총 자산이 매년 같은 수익률로 늘어난다고 본 단순 예측이에요. 실제 수익은 오르내리고 물가와 세금은 반영하지 않아요. ‘매달 저축’을 비우면 최근 기록으로 자동 계산해요.</p></div>`;
+    <p class="note">지금 총 자산이 매년 같은 수익률로 늘어난다고 본 단순 예측이에요. 실제 수익은 오르내리고 물가와 세금은 반영하지 않아요. ‘매달 저축’&#8288;을 비우면 최근 기록으로 자동 계산해요.</p></div>`;
 }
 function viewAssets() {
   const { labels, series, pick, assetCats } = assetSeries();
@@ -746,7 +746,7 @@ function viewSettings() {
   <div class="card"><h2>앱 업데이트</h2>
     <div class="ver"><div><b>v${APP_VERSION}<span class="badge" id="vbadge">현재 버전</span></b><p id="vmsg">새 버전이 있는지 확인하고 바로 적용할 수 있어요.</p></div>
     <button class="btn" id="upbtn" data-act="update">업데이트 확인</button></div>
-    ${NATIVE ? '<p style="color:var(--mut);font-size:12px;margin-top:10px">업데이트를 누르면 데이터가 자동으로 백업돼요. “앱이 설치되지 않음”이 나오면 다운로드 폴더에 berich-auto-backup 파일이 있는지 확인한 뒤 앱을 지우고 최신 APK를 설치해, 아래 ‘백업 불러오기’로 되살려 주세요. (서명이 다른 옛 버전에서만 발생해요)</p>' : ''}</div>
+    ${NATIVE ? '<p style="color:var(--mut);font-size:12px;margin-top:10px">업데이트를 누르면 데이터가 자동으로 백업돼요. “앱이 설치되지 않음”이 나오면 다운로드 폴더에 berich-auto-backup 파일이 있는지 확인한 뒤 앱을 지우고 최신 APK를 설치해, 아래 ‘백업 불러오기’&#8288;로 되살려 주세요. (서명이 다른 옛 버전에서만 발생해요)</p>' : ''}</div>
   <div class="card"><h2>테마 · 색상</h2>
     ${seg([['dark', '다크'], ['light', '라이트'], ['auto', '기기 설정']], S.theme.mode, 'tmode')}
     <div style="height:14px"></div>
@@ -758,7 +758,7 @@ function viewSettings() {
     <p class="note">${byAcct() ? '계좌 탭의 잔액을 모두 더해요. 기초자산과 월별 저축 입력은 더하지 않아요.' : '기초자산에 매달 입력한 저축·투자를 더해요. 계좌 잔액은 더하지 않아요.'}</p></div>` : ''}
   <div class="card"><h2>기초자산 (앱 사용 전 이미 가진 자산)</h2>
     <div class="field"><label>기초자산</label>${NEG}<input inputmode="numeric" data-money id="opening" value="${S.opening ? S.opening.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div></div>
-  <div class="card"><h2>항목 관리 — ‘자산’은 매달 누적되고, ‘지출’은 쓰고 사라지는 돈이에요</h2>${cats}
+  <div class="card"><h2>항목 관리 — ‘자산’&#8288;은 매달 누적되고, ‘지출’&#8288;은 쓰고 사라지는 돈이에요</h2>${cats}
     <button class="btn ghost" data-act="addcat">+ 항목 추가</button></div>
   <div class="card"><h2>데이터</h2><p style="color:var(--mut);font-size:13px;margin-bottom:12px">데이터는 이 기기에만 저장돼요. 업데이트할 때는 자동으로 백업되고, 휴대폰을 바꿀 때는 백업 파일을 내보내 옮겨 주세요.</p>
     <div class="row"><button class="btn ghost" data-act="export">백업 내보내기</button>
@@ -792,6 +792,13 @@ function keepUi(m) {
     const f = foc && m.querySelector(foc); if (f) f.focus({ preventScroll: true });
   };
 }
+// 휴대폰 글자 크기를 키우거나 금액이 길 때, 숫자나 이름이 중간에서 끊기는 대신 칸에 맞게 조금 줄임
+function fit() {
+  const E = [...document.querySelectorAll('#main .kpi b,#main .hero .big,#main .pj b,#main .card table')].filter(e => !e.closest('.tbl')), tb = e => e.tagName === 'TABLE';
+  E.forEach(e => { e.style.zoom = ''; if (tb(e)) e.classList.remove('tight'); else e.style.whiteSpace = 'nowrap'; });
+  const R = E.map(e => { if (!tb(e)) return e.clientWidth / e.scrollWidth; const c = getComputedStyle(e.parentElement); return (e.parentElement.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)) / e.offsetWidth; });
+  E.forEach((e, i) => { const r = R[i]; if (!(r > 0 && r < .995)) return; e.style.zoom = Math.max(.6, r * .985); if (r < .6) { if (tb(e)) e.classList.add('tight'); else e.style.whiteSpace = ''; } });
+}
 function render(enter) {
   PLOTS = []; hideTip();
   // 지워진 대상의 편집 창은 닫음
@@ -799,7 +806,7 @@ function render(enter) {
   if (U.goal && U.goal !== 'new' && !S.goals.some(g => g.id === U.goal)) U.goal = null;
   if (U.tr && (!S.accounts.length || (U.tr !== 'new' && !S.transfers.some(t => t.id === U.tr)))) U.tr = null;
   const m = $('#main'), keep = keepUi(m);
-  m.innerHTML = VIEWS[U.view](); keep();
+  m.innerHTML = VIEWS[U.view](); fit(); keep();
   render.at = { view: U.view, acc: U.edit, goal: U.goal, tr: U.tr, bud: U.bud };
   m.classList.toggle('enter', !!enter);
   document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.view === U.view; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
@@ -959,7 +966,7 @@ function openView(r) { // 위젯을 눌러 들어온 화면으로 이동
   U.view = v; U.goal = U.edit = U.tr = null; U.bud = false; if (v === 'input') U.inYm = ymOf(now); render(true); scrollTo(0, 0);
 }
 const wgCard = () => getWg() ? `<div class="card"><h2>홈 화면 위젯</h2><div class="wgs">${WIDGETS.map(w => `<div class="wg"><div class="wgp"><img data-wg="${w[0]}" alt="${w[1]} 미리보기"></div><b>${w[1]}</b><small>${w[2]}</small><button class="btn ghost" data-act="pin" data-v="${w[0]}">추가</button></div>`).join('')}</div>
-  <p class="note">‘추가’가 안 되면 홈 화면의 빈 곳을 길게 눌러 위젯 → 부자되기에서 고르세요. 위젯 가장자리를 끌어 크기를 바꿀 수 있고, 금액 가리기를 켜면 위젯의 금액도 가려져요.</p></div>` : '';
+  <p class="note">‘추가’&#8288;가 안 되면 홈 화면의 빈 곳을 길게 눌러 위젯 → 부자되기에서 고르세요. 위젯 가장자리를 끌어 크기를 바꿀 수 있고, 금액 가리기를 켜면 위젯의 금액도 가려져요.</p></div>` : '';
 async function wgPreviews() {
   const p = getWg(); if (!p) return; pushWidget();
   for (const im of document.querySelectorAll('[data-wg]')) { try { const r = await p.preview({ type: im.dataset.wg }); if (r && r.png) im.src = 'data:image/png;base64,' + r.png; } catch {} }
@@ -1097,7 +1104,7 @@ document.addEventListener('input', e => {
     else { const n = moneyInput(e.target); S.proj[pf] = pf === 'add' ? Math.max(0, n) : /\d/.test(e.target.value) ? n : null; }
     save();
     const old = $('#projout [data-plot]'); if (old) PLOTS.length = +old.dataset.plot; // 예측 그래프는 늘 마지막에 그려지므로 그 자리에 다시 넣음
-    $('#projout').innerHTML = projOut(); return;
+    $('#projout').innerHTML = projOut(); fit(); return;
   }
   if (e.target.dataset.money !== undefined) { moneyInput(e.target); return; }
   const th = e.target.dataset.theme;
@@ -1146,7 +1153,7 @@ function catchUp() {
   const n = runTransfers(); render(); queueWidget(); if (n) toast(`자동이체 ${n}건을 잔액에 반영했어요`);
 }
 document.addEventListener('visibilitychange', rollover);
-document.addEventListener('visibilitychange', () => { if (document.hidden) pushWidget(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pushWidget(); else fit(); });
 if (getWg()) {
   pushWidget();
   try { getWg().addListener('open', openView); getWg().launchView().then(openView).catch(() => {}); } catch (e) {}

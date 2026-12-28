@@ -218,7 +218,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-
 .field:has(.neg){gap:8px}.field:has(.neg) input:not([type=color]):not([type=date]){flex:0 1 112px}.neg{width:32px}
 
 /* ── 긴 이름·큰 금액 ── */
-main{overflow-wrap:anywhere}
+body{word-break:keep-all}main{overflow-wrap:anywhere}
 td.num,th{white-space:nowrap}
 .kpi b{white-space:normal}
 .gt{flex-wrap:wrap}.gt b{min-width:0}
@@ -260,3 +260,16 @@ td.num,th{white-space:nowrap}
 }
 /* 입력 칸으로 옮겨 갈 때 위·아래에 고정된 영역에 가리지 않게 함 */
 html{scroll-padding:calc(var(--top) + 12px) 0 calc(var(--bot) + 92px)}
+/* 이름이 길면 이름보다 '자산·지출' 표시를 먼저 숨김 */
+.field label:has(.nm){flex-wrap:wrap;height:1.5em;line-height:1.5;overflow:hidden}.nm{max-width:calc(100% - 18px)}
+/* 좁은 화면의 항목 관리: 이름 칸을 넓게 */
+.field .neg~u{margin-left:2px}
+@media(max-width:374px){.field:has(.neg){gap:5px}.neg{width:28px}.field .neg~u{margin-left:5px}}@media(max-width:339px){.field .nm{font-size:12px;letter-spacing:-.5px}}
+@media(max-width:399px){.cat{grid-template-columns:28px minmax(0,1fr) 108px 30px;gap:6px}.cat input[type=color]{width:28px}.cat .txt{padding-left:8px;padding-right:6px}.cat .sel{padding-left:8px;padding-right:2px}}
+@media(max-width:339px){.cat{grid-template-columns:24px minmax(0,1fr) 98px 28px;gap:4px}.cat input[type=color]{width:24px}.cat .txt,.cat .sel{font-size:14px}}
+@media(max-width:339px){.field label:not(:has(.nm)) small{display:none}}
+.hero p b{display:inline-block}
+.plot text{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+/* 표의 이름 칸은 한글 다섯 자가 들어갈 만큼 남기고, 그래도 넘치면 fit()이 표 전체를 조금 줄임 */
+.card table:not(.tbl table) td:first-child{min-width:6.7em}.card table.tight td:first-child{min-width:0}
+.acc{flex-wrap:wrap}.acc .ai{flex:1 1 5.4em}.acc .ab{margin-left:auto}
