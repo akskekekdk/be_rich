@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -749,7 +749,7 @@ function updatePerk(k) {
 
 /* ───────── 고정비·구독 ───────── */
 const dueIn = (x, ym) => x.on && (x.cycle === 'm' || x.mon === +ym.slice(5));
-const subSum = (cat, ym) => S.subs.reduce((s, x) => s + (x.cat === cat && dueIn(x, ym) ? x.amount : 0), 0);
+const subSum = (cat, ym) => Math.min(MAX, S.subs.reduce((s, x) => s + (x.cat === cat && dueIn(x, ym) ? x.amount : 0), 0)); // 입력 칸과 같은 한도
 const subYear = () => S.subs.reduce((s, x) => s + (x.on ? x.amount * (x.cycle === 'm' ? 12 : 1) : 0), 0);
 function subDates(x, from, to) { // from~to 사이의 결제일. 짧은 달은 말일
   const out = []; if (!x.on) return out;
@@ -843,7 +843,7 @@ function viewReport() {
     ${r.save ? row('가장 많이 모은 달', ml(r.save.k), amt(r.save.assets)) : ''}
     ${r.out ? row('가장 많이 쓴 달', ml(r.out.k), amt(r.out.spent)) : ''}
     ${r.top[0] ? row('가장 많이 쓴 항목', esc(r.top[0].name), `${amt(r.top[0].value)} · 지출의 ${pctS(pct(r.top[0].value, tot))}`) : ''}
-    ${r.asset ? row('자산 변화', `<span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${amt(Math.abs(d))}</span>`, `${ymLabel(r.asset.from)} 말 ${amt(r.asset.a)} → ${done ? ml(r.end) + ' 말' : '지금'} ${amt(r.asset.b)}`) : ''}
+    ${r.asset ? row('자산 변화', d ? `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${amt(Math.abs(d))}</span>` : '변화 없음', `${ymLabel(r.asset.from)} 말 ${amt(r.asset.a)} → ${done ? ml(r.end) + ' 말' : '지금'} ${amt(r.asset.b)}`) : ''}
     ${S.subs.length && !done ? row('고정비·구독', amt(subYear()), '지금 목록으로 1년 동안') : ''}
     ${r.prev && r.both.length < r.rec.length ? `<p class="note">지난해와의 비교는 두 해 모두 기록한 ${r.both.map(k => +k.slice(5)).join('·')}월만 계산했어요.</p>` : ''}
     ${r.asset && r.asset.n && r.asset.n < S.accounts.length ? `<p class="note">자산 변화는 ${ymLabel(r.asset.from)}에 있던 계좌 ${r.asset.n}개로 비교했어요.</p>` : ''}</div>
