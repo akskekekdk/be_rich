@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.9';
+const APP_VERSION = '1.7.10';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1069,6 +1069,11 @@ function fit() {
   k.classList.remove('slim'); k.style.zoom = '';
   if (room() < .995) { k.classList.add('slim'); const r = room(); if (r < .995) k.style.zoom = Math.max(.6, r * .97); }
 }
+// 칸 이름을 칸과 이어서 이름을 눌러도 칸이 선택되게 하고, 화면 읽어주기에 칸 이름과 고른 단추를 알려 줌
+function tie(m) {
+  m.querySelectorAll('.field>label').forEach((l, i) => { const f = l.parentElement, c = f.querySelector('input,select,textarea'), g = f.querySelector('.neg'); if (!c) return; if (!c.id) c.id = 'fd' + i; l.htmlFor = c.id; if (g) g.setAttribute('aria-label', (l.querySelector('.nm') || l).textContent.trim() + ' 마이너스 전환'); });
+  m.querySelectorAll('.seg button,.chips button,.sw button').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('on')));
+}
 function render(enter) {
   PLOTS = []; hideTip();
   // 지워진 대상의 편집 창은 닫음
@@ -1080,7 +1085,7 @@ function render(enter) {
   if (U.capf && U.capf !== 'new' && U.capf !== U.cap) U.capf = null;
   U.log = U.view !== 'log' ? null : S.log.some(x => x.id === U.log) ? U.log : 'new';
   const m = $('#main'), keep = keepUi(m);
-  m.innerHTML = VIEWS[U.view](); fit(); keep();
+  m.innerHTML = VIEWS[U.view](); tie(m); fit(); keep();
   render.at = { view: U.view, ...formOf() };
   m.classList.toggle('enter', !!enter);
   document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.view === ({ report: 'dash', log: 'input' }[U.view] || U.view); b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
