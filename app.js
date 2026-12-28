@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.11';
+const APP_VERSION = '1.7.12';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1053,7 +1053,11 @@ function keepUi(m) {
 // 적은 금액이 칸보다 길면 줄의 빈자리만큼 칸을 넓히고, 그래도 모자라면 글자를 조금 줄여 끝자리까지 보이게 함
 function fitIn(e) {
   if (!e.inputMode || !e.closest('#main .field')) return;
-  e.style.flex = e.style.zoom = ''; if (e.scrollWidth <= e.clientWidth) return;
+  e.style.flex = e.style.zoom = '';
+  if (e.scrollWidth <= e.clientWidth) { // 금액은 다 보이는데 이름이 잘렸으면, 금액 칸의 빈자리를 필요한 만큼 이름에 내줌
+    const n = e.closest('.field').querySelector('.nm'), d = n ? n.scrollWidth - n.clientWidth : 0, w = e.clientWidth; if (d <= 0) return;
+    e.style.flex = '0 0 64px'; e.style.flex = `0 0 ${Math.max(e.scrollWidth + 3, w - d - 1)}px`; return;
+  }
   const l = e.closest('.field').querySelector('label'), w = e.scrollWidth + 3; e.style.flex = `0 1 ${w}px`;
   const r = (e.clientWidth - Math.max(0, l ? l.scrollWidth - l.clientWidth : 0)) / w; if (r < .99) { e.style.zoom = Math.max(.5, r * .98); if (r > .52) e.style.flexShrink = 0; }
 }
