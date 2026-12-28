@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.5';
+const APP_VERSION = '1.4.6';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -398,7 +398,7 @@ function accForm() {
     <div class="field"><label>상품명</label><input data-acc="name" value="${esc(x.name)}" placeholder="예) 자유적금, 월급통장" style="width:190px"></div>
     <div class="field"><label>종류</label><select class="sel" data-acc="kind">${KINDS.map(k => `<option value="${k[0]}" ${k[0] === x.kind ? 'selected' : ''}>${k[1]}</option>`).join('')}</select></div>
     <div class="field"><label>현재 잔액</label>${NEG}<input inputmode="numeric" data-money data-acc="balance" value="${fm(x.balance)}" placeholder="0"><u>원</u></div>
-    <div class="field" data-inv><label>투자 원금 <small style="color:var(--mut)">주식·연금만</small></label><input inputmode="numeric" data-money data-acc="cost" value="${fm(x.cost)}" placeholder="0"><u>원</u></div>
+    <div class="field" data-inv><label>투자 원금 <small style="color:var(--mut)">주식·연금만</small></label><input inputmode="numeric" data-money data-acc="cost" value="${fm(Math.max(0, x.cost || 0))}" placeholder="0"><u>원</u></div>
     <div class="field"><label>금리(연)</label><input inputmode="decimal" data-acc="rate" value="${x.rate || ''}" placeholder="0"><u>%</u></div>
     <div class="field"><label>월 납입액</label><input inputmode="numeric" data-money data-acc="monthly" value="${fm(x.monthly)}" placeholder="0"><u>원</u></div>
     <div class="field" data-dep><label>가입일</label><input type="date" class="txt" data-acc="start" value="${x.start || ''}" style="width:auto;border:0"></div>
@@ -482,8 +482,9 @@ function moveMoney(id, d, ym, dc) {
   if (!(ym in x.hist)) x.hist[ym] = Object.keys(x.hist).some(k => k < ym) ? balAt(x, ym) : before;
   Object.keys(x.hist).forEach(k => { if (k >= ym) x.hist[k] += d; });
   x.balance += d;
-  if (dc === undefined) dc = !isInv(x) || !(x.cost > 0 || (before === 0 && d > 0)) ? 0 : d > 0 ? d : before > 0 ? Math.max(-x.cost, Math.round(x.cost * d / before)) : 0;
-  x.cost = Math.max(0, (x.cost || 0) + dc);
+  const c = x.cost || 0; // 입금을 출금보다 먼저 되돌리면 원금이 잠시 음수가 됨. 0으로 자르면 나중에 원금이 부풀어서 그대로 두고, 화면에는 양수일 때만 씀
+  if (dc === undefined) dc = !isInv(x) ? 0 : d > 0 ? (c || before === 0 ? d : 0) : c > 0 && before > 0 ? Math.max(-c, Math.round(c * d / before)) : 0;
+  x.cost = c + dc;
   return dc;
 }
 function runTransfers() { // 지난 이체일을 날짜 순서대로 빠짐없이 반영
@@ -1052,7 +1053,7 @@ document.addEventListener('click', e => {
       const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, cost: Math.max(0, num(g('cost'))), rate: Math.max(0, Math.min(999, rateOf(g('rate')))), monthly: Math.max(0, num(g('monthly'))), start: g('start'), maturity: g('maturity'), comp: g('comp'), tax: g('tax'), memo: g('memo').trim(), color: g('color') };
       if ([o.start, o.maturity].some(v => v && !isYmd(v))) return toast('날짜의 연도를 확인해 주세요 (2099년까지)');
       if (isDep(o) && o.start && o.maturity && o.maturity <= o.start) return toast('만기일이 가입일보다 빨라요');
-      let ac; if (U.edit === 'new') { ac = { id: 'a' + Date.now(), hist: {}, ...o }; S.accounts.push(ac); } else { ac = S.accounts.find(y => y.id === U.edit); Object.assign(ac, o); }
+      let ac; if (U.edit === 'new') { ac = { id: 'a' + Date.now(), hist: {}, ...o }; S.accounts.push(ac); } else { ac = S.accounts.find(y => y.id === U.edit); if (!o.cost && ac.cost < 0) o.cost = ac.cost; Object.assign(ac, o); }
       ac.hist = ac.hist || {}; ac.hist[ymOf(new Date())] = bal; U.edit = null; save(); toast('저장했어요'); break;
     }
     case 'pyears': S.proj.years = +v; save(); break;
