@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.4';
+const APP_VERSION = '1.7.5';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -688,7 +688,7 @@ function viewInput() {
     <div id="iflow" style="margin-top:14px"></div><div class="remain"><span>미배정 잔액</span><span class="num" id="remain"></span></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="copyprev">전월 값 복사</button><button class="btn ghost" data-act="clearmonth">이 달 비우기</button></div></div>
   ${subCard()}
-  <div class="card"><h2>메모</h2><textarea class="txt" id="memo" rows="2" placeholder="예) 상여금 받음, 이사 비용">${esc(m.memo || '')}</textarea></div>`;
+  <div class="card"><h2>메모</h2><textarea class="txt" id="memo" aria-label="메모" rows="2" placeholder="예) 상여금 받음, 이사 비용">${esc(m.memo || '')}</textarea></div>`;
 }
 function updateRemain() {
   const a = agg([U.inYm]), el = $('#remain'); if (!el) return;
@@ -993,9 +993,9 @@ function viewAssets() {
 
 function viewSettings() {
   const cats = S.categories.map((c, i) => `<div class="cat">
-    <input type="color" value="${c.color}" data-cat="${i}" data-f="color">
-    <input class="txt" value="${esc(c.name)}" data-cat="${i}" data-f="name">
-    <select class="sel" data-cat="${i}" data-f="type"><option value="asset" ${c.type === 'asset' ? 'selected' : ''}>자산(누적)</option><option value="expense" ${c.type === 'expense' ? 'selected' : ''}>지출</option></select>
+    <input type="color" value="${c.color}" data-cat="${i}" data-f="color" aria-label="${esc(c.name)} 색">
+    <input class="txt" value="${esc(c.name)}" data-cat="${i}" data-f="name" aria-label="항목 이름">
+    <select class="sel" data-cat="${i}" data-f="type" aria-label="${esc(c.name)} 종류"><option value="asset" ${c.type === 'asset' ? 'selected' : ''}>자산(누적)</option><option value="expense" ${c.type === 'expense' ? 'selected' : ''}>지출</option></select>
     <button data-act="delcat" data-v="${i}" aria-label="삭제">✕</button></div>`).join('');
   return `
   <h1 style="font-size:20px;margin-bottom:14px">설정</h1>
@@ -1008,7 +1008,7 @@ function viewSettings() {
     <div style="height:14px"></div>
     <div class="sw">${PRESETS.map((p, i) => `<button data-act="preset" data-v="${i}" class="${S.theme.acc === p[0] && S.theme.acc2 === p[1] ? 'on' : ''}" style="background:linear-gradient(135deg,${p[0]},${p[1]})"><span>${p[2]}</span></button>`).join('')}</div>
     <div class="colors"><label>포인트 색 <input type="color" data-theme="acc" value="${S.theme.acc}"></label><label>보조 색 <input type="color" data-theme="acc2" value="${S.theme.acc2}"></label></div>
-    ${NATIVE ? `<div class="rng"><span>상단 여백</span><input type="range" min="0" max="64" value="${S.theme.pad}" data-theme="pad"><b class="num" id="padv">${S.theme.pad}px</b></div><p style="color:var(--mut);font-size:12px;margin-top:6px">상태 표시줄에 화면이 가리면 여백을 늘려 주세요.</p>` : ''}</div>
+    ${NATIVE ? `<div class="rng"><span>상단 여백</span><input type="range" aria-label="상단 여백" min="0" max="64" value="${S.theme.pad}" data-theme="pad"><b class="num" id="padv">${S.theme.pad}px</b></div><p style="color:var(--mut);font-size:12px;margin-top:6px">상태 표시줄에 화면이 가리면 여백을 늘려 주세요.</p>` : ''}</div>
   ${wgCard()}
   ${ntfCard()}
   ${S.accounts.length ? `<div class="card"><h2>총 자산 계산 기준</h2>${seg([['acct', '계좌 잔액'], ['calc', '기초자산 + 저축']], S.netSrc, 'netsrc')}
@@ -1055,7 +1055,7 @@ function fitIn(e) {
   if (!e.inputMode || !e.closest('#main .field')) return;
   e.style.flex = e.style.zoom = ''; if (e.scrollWidth <= e.clientWidth) return;
   const l = e.closest('.field').querySelector('label'), w = e.scrollWidth + 3; e.style.flex = `0 1 ${w}px`;
-  const r = (e.clientWidth - Math.max(0, l ? l.scrollWidth - l.clientWidth : 0)) / w; if (r < .99) { e.style.zoom = Math.max(.6, r * .98); if (r > .62) e.style.flexShrink = 0; }
+  const r = (e.clientWidth - Math.max(0, l ? l.scrollWidth - l.clientWidth : 0)) / w; if (r < .99) { e.style.zoom = Math.max(.5, r * .98); if (r > .52) e.style.flexShrink = 0; }
 }
 // 휴대폰 글자 크기를 키우거나 금액이 길 때, 숫자나 이름이 중간에서 끊기는 대신 칸에 맞게 조금 줄임
 function fit() {
@@ -1313,10 +1313,11 @@ const num = v => { // 소수점 아래는 버리고, 맨 앞의 -만 부호로 �
   return n && /^\D*[-−]/.test(t) ? -n : n;
 };
 const rateOf = v => parseFloat((v.normalize('NFKC').replace(',', '.').match(/-?\d*\.?\d+/) || [0])[0]) || 0; // '연 3.5%'처럼 붙여 넣어도 숫자만 읽음
+const MINUS = '[data-in],#opening,[data-acc="balance"],[data-proj="monthly"]'; // 마이너스에 뜻이 있는 칸
 function moneyInput(el) { // 천 단위 쉼표를 넣으면서 커서 위치를 유지
-  const raw = el.value.normalize('NFKC'); // 전각 숫자도 받음
+  const src = el.value.normalize('NFKC'), raw = el.matches(MINUS) ? src : src.replace(/[-−]/g, ''); // 전각 숫자도 받음. 은행 앱에서 복사한 출금(-15,000원)은 금액만 남김
   if (!/\d/.test(raw)) { el.value = /[-−]/.test(raw) ? '-' : ''; return 0; }
-  const right = raw.slice(el.selectionEnd).replace(/\D/g, '').length, n = num(raw), out = n.toLocaleString('ko-KR');
+  const right = src.slice(el.selectionEnd).replace(/\D/g, '').length, n = num(raw), out = n.toLocaleString('ko-KR');
   if (out === el.value) return n;
   el.value = out;
   let i = out.length; for (let c = 0; i > 0 && c < right; i--) if (/\d/.test(out[i - 1])) c++;
