@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.6';
+const APP_VERSION = '1.4.7';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -50,9 +50,9 @@ function norm(d) {
   uniq(d.accounts, 'a');
   d.accounts.forEach(x => { if (!Object.keys(x.hist).length) x.hist[ymOf(new Date())] = x.balance; });
   const has = id => id === 'ext' || d.accounts.some(x => x.id === id);
-  d.transfers = list(d.transfers).map(t => ({ ...t, id: sid(t.id), from: sid(t.from), to: sid(t.to), amount: n(t.amount), day: Math.min(31, Math.max(1, Math.round(n(t.day)) || 1)), end: isYm(t.end) ? t.end : '', on: !!t.on }))
+  d.transfers = list(d.transfers).map(t => ({ ...t, id: sid(t.id), from: sid(t.from), to: sid(t.to), amount: n(t.amount), day: Math.min(31, Math.max(1, Math.round(n(t.day)) || 1)), end: isYm(t.end) ? t.end : '', last: isYmd(t.last) ? t.last : '', on: !!t.on }))
     .filter(t => has(t.from) && has(t.to) && t.from !== t.to && t.amount > 0).map(t => ({ ...t, next: isYmd(t.next) ? t.next : nextDate(t.day, dstr(new Date())) }));
-  d.tlog = list(d.tlog).filter(l => isYmd(l.date)).map(l => ({ ...l, id: sid(l.id), tid: sid(l.tid), from: sid(l.from), to: sid(l.to), amount: n(l.amount) }));
+  d.tlog = list(d.tlog).filter(l => isYmd(l.date)).map(l => ({ ...l, id: sid(l.id), tid: sid(l.tid), from: sid(l.from), to: sid(l.to), amount: n(l.amount), cf: n(l.cf), ct: n(l.ct) }));
   d.goals = list(d.goals).map(g => ({ ...g, id: sid(g.id), name: str(g.name), target: n(g.target), due: isYm(g.due) ? g.due : '', src: g.src === 'net' || (g.src !== 'ext' && has(sid(g.src))) ? sid(g.src) : 'acct' }));
   uniq(d.transfers, 't'); uniq(d.tlog, 'l'); uniq(d.goals, 'g');
   d.netSrc = d.netSrc === 'calc' ? 'calc' : 'acct';
@@ -435,7 +435,8 @@ function matInfo(x) {
     const k = x.start ? Math.min(Math.max(N, 1), done ? Math.max(N, 1) : x.start > today ? 0 : span(x.start, today).m + 1) : 0;
     if (k) for (let i = 0; i < k; i++) interest += grow(x.balance / k, N - i, d); else interest = grow(x.balance, N, d);
     // 앞으로 넣을 돈: 이 계좌로 오는 자동이체가 있으면 만기 전 실제 이체일마다, 없으면 월 납입액을 매달
-    const T = done ? [] : S.transfers.filter(t => t.on && !trEnded(t) && t.to === x.id);
+    // 마지막 달을 지나 끝난 이체도 '있는 것'으로 봐야 끝난 다음 날 예상 금액이 갑자기 늘지 않음
+    const T = done ? [] : S.transfers.filter(t => t.on && t.to === x.id);
     T.forEach(t => {
       let any = 0;
       for (let q = t.next; q < x.maturity && !(t.end && q.slice(0, 7) > t.end); q = nextDate(t.day, q)) { const g = span(q, x.maturity); principal += t.amount; interest += grow(t.amount, g.m, g.d); any = t.amount; }
@@ -468,6 +469,8 @@ function nextDate(day, after) { // after 다음에 오는 이체일. 짧은 달�
   let [y, m] = after.split('-').map(Number);
   for (; ; m++) { const last = new Date(y, m, 0).getDate(), s = dstr(new Date(y, m - 1, Math.min(day, last))); if (s > after) return s; }
 }
+// 고치거나 다시 켠 이체의 다음 날짜. 이번 달에 이미 이체했다면 다음 달부터라서 같은 달에 두 번 빠지지 않음
+const nextFor = (day, t) => { const d = dstr(new Date()), m = d.slice(0, 7); return nextDate(day, t && t.last && t.last.slice(0, 7) === m ? m + '-31' : d); };
 const ini = x => [...(x.bank || x.name || '?')][0]; // 이모지도 깨지지 않게 첫 글자만
 const accOf = id => S.accounts.find(x => x.id === id);
 const accName = id => { const x = accOf(id); return id === 'ext' ? '앱 밖' : x ? (`${x.bank} ${x.name}`).trim() : '삭제된 계좌'; };
@@ -991,6 +994,8 @@ document.addEventListener('click', e => {
     const i = b.parentElement.querySelector('input'); i.value = /^-/.test(i.value) ? i.value.slice(1) : '-' + i.value;
     i.focus(); i.setSelectionRange(i.value.length, i.value.length); i.dispatchEvent(new Event('input', { bubbles: true })); return;
   }
+  // 폼을 열어 둔 채 이체일이 지났으면 밀린 이체부터 반영. 직접 고친 칸은 render가 유지하고, 손대지 않은 잔액은 이체 뒤 값이 됨
+  if (['saveacc', 'delacc', 'savetr', 'deltr', 'togtr', 'undotr'].includes(act) && dstr(new Date()) !== dstr(now)) catchUp();
   switch (act) {
     case 'period': U.period = v; break;
     case 'chart': U.chart = v; break;
@@ -1017,7 +1022,7 @@ document.addEventListener('click', e => {
     case 'edittr': U.tr = v; break;
     case 'canceltr': U.tr = null; break;
     case 'deltr': if (!confirm('이 자동이체를 삭제할까요? 이미 반영된 잔액은 그대로예요.')) return; S.transfers = S.transfers.filter(t => t.id !== U.tr); U.tr = null; save(); break;
-    case 'togtr': { const t = S.transfers.find(x => x.id === v); const nx = nextDate(t.day, dstr(new Date())); if (!t.on && t.end && nx.slice(0, 7) > t.end) return toast('마지막 달이 지났어요. 눌러서 기간을 늘려 주세요'); t.on = !t.on; if (t.on) t.next = nx; save(); break; }
+    case 'togtr': { const t = S.transfers.find(x => x.id === v); const nx = nextFor(t.day, t); if (!t.on && t.end && nx.slice(0, 7) > t.end) return toast('마지막 달이 지났어요. 눌러서 기간을 늘려 주세요'); t.on = !t.on; if (t.on) t.next = nx; save(); break; }
     case 'undotr': {
       const l = S.tlog.find(x => x.id === v); if (!l) break;
       const gone = [l.from, l.to].some(id => id !== 'ext' && !accOf(id));
@@ -1033,11 +1038,11 @@ document.addEventListener('click', e => {
       if (o.from === o.to) return toast('보내는 통장과 받는 통장이 같아요');
       if (o.amount <= 0) return toast('금액을 입력해 주세요');
       const old = S.transfers.find(x => x.id === U.tr), today = dstr(new Date());
-      // 이체일을 바꾸거나 멈춤·종료 상태에서 고치면 오늘 이후로 다시 계산. 이번 달에 이미 이체했다면 다음 달부터
-      if (!old || old.day !== o.day || old.next <= today) o.next = nextDate(o.day, old && old.last && old.last.slice(0, 7) === today.slice(0, 7) ? today.slice(0, 7) + '-31' : today);
+      // 이체일을 바꾸거나 멈춤·종료 상태에서 고치면 오늘 이후로 다시 계산
+      if (!old || old.day !== o.day || old.next <= today) o.next = nextFor(o.day, old);
       if (o.end && o.end < (o.next || old.next).slice(0, 7)) return toast('마지막 달이 다음 이체일보다 빨라요');
-      if (old) Object.assign(old, o); else S.transfers.push({ id: 't' + Date.now(), on: true, ...o });
-      U.tr = null; save(); toast(`저장했어요. 다음 이체는 ${mdT(o.next || old.next)}`); break;
+      if (old) Object.assign(old, o); else S.transfers.push({ id: 't' + Date.now(), on: true, last: '', ...o });
+      U.tr = null; save(); toast(!old || old.on ? `저장했어요. 다음 이체는 ${mdT(o.next || old.next)}` : '저장했어요. 지금은 멈춘 이체예요'); break;
     }
     case 'editbud': U.bud = true; break;
     case 'cancelbud': U.bud = false; break;
@@ -1130,8 +1135,11 @@ render(true);
 if (applied) toast(`자동이체 ${applied}건을 잔액에 반영했어요`);
 // 앱을 켜 둔 채 날짜가 바뀌면 오늘 날짜와 이체를 반영 (입력 중이면 끝난 뒤에)
 function rollover() {
-  const d = new Date(); if (document.hidden || dstr(d) === dstr(now) || U.edit || U.goal || U.bud || U.tr || isTyping()) return;
-  const old = ymOf(now), cur = ymOf(d); now = d;
+  if (document.hidden || dstr(new Date()) === dstr(now) || U.edit || U.goal || U.bud || U.tr || isTyping()) return;
+  catchUp();
+}
+function catchUp() {
+  const d = new Date(), old = ymOf(now), cur = ymOf(d); now = d;
   if (U.ym === old) U.ym = cur; if (U.inYm === old) U.inYm = cur;
   const n = runTransfers(); render(); queueWidget(); if (n) toast(`자동이체 ${n}건을 잔액에 반영했어요`);
 }
