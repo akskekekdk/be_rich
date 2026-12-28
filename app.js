@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.5';
+const APP_VERSION = '1.7.6';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -973,7 +973,7 @@ function viewAssets() {
     const v = val(c); return `<tr><td><span class="lg"><i style="background:${c.color}"></i>${esc(c.name)}</span></td><td class="num amt">${won(v)}</td><td class="num">${pctS(pct(v, sum))}</td></tr>`;
   }).join('');
   return `
-  ${hero('내 총 자산', net, ac && !ad ? `계좌 ${S.accounts.length}개 잔액 합계` : `${U.aGran === 'year' ? '전년' : '전월'} 대비 <b class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '▲' : '▼'} <span class="amt">${short(Math.abs(diff))}</span></b> (${pctS(pct(Math.abs(diff), Math.abs(prev)))})`)}
+  ${hero('내 총 자산', net, ac && !ad ? `계좌 ${S.accounts.length}개 잔액 합계` : (U.aGran === 'year' ? '전년' : '전월') + (diff ? ` 대비 <b class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} <span class="amt">${short(Math.abs(diff))}</span></b> (${pctS(pct(Math.abs(diff), Math.abs(prev)))})` : '과 같음'))}
   ${goalsCard()}
   <div class="kpis">
     ${ac ? kpi('bank', '계좌 잔액', net, `계좌 ${S.accounts.length}개 합계`) : kpi('bank', '기초자산', S.opening, '설정에서 변경')}
@@ -1464,7 +1464,8 @@ document.addEventListener('click', e => {
       if ([o.start, o.maturity].some(v => v && !isYmd(v))) return toast('날짜의 연도를 확인해 주세요 (2099년까지)');
       if (isDep(o) && o.start && o.maturity && o.maturity <= o.start) return toast('만기일이 가입일보다 빨라요');
       let ac; if (U.edit === 'new') { ac = { id: 'a' + Date.now(), hist: {}, ...o }; S.accounts.push(ac); } else { ac = S.accounts.find(y => y.id === U.edit); if (!o.cost && ac.cost < 0) o.cost = ac.cost; Object.assign(ac, o); }
-      ac.hist = ac.hist || {}; ac.hist[ymOf(new Date())] = bal; U.edit = null; save(); toast('저장했어요'); break;
+      { const k = ymOf(new Date()); ac.hist = ac.hist || {}; Object.keys(ac.hist).forEach(q => { if (q > k) delete ac.hist[q]; }); ac.hist[k] = bal; } // 시차 등으로 날짜가 전달로 돌아왔으면 뒤 달에 남은 옛 잔액을 지움
+      U.edit = null; save(); toast('저장했어요'); break;
     }
     case 'pyears': S.proj.years = +v; save(); break;
     case 'agran': U.aGran = v; break;
