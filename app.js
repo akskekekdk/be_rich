@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -695,7 +695,7 @@ function viewAssets() {
   const t = agg(pastKeys()), future = allKeys().some(k => k > ymOf(now) && hasNum(k));
   const ref = S.goals.filter(g => g.src === 'net' && g.target > net).sort((p, q) => p.target - q.target)[0];
   let chartSeries = series, mode = U.aChart;
-  if (mode === 'line') chartSeries = [{ name: '총 자산', color: txtColor(), values: pick.map((_, i) => tot(i)) }, ...series.filter(s => s.name !== '기초자산')];
+  if (mode === 'line') chartSeries = [{ name: '총 자산', color: txtColor(), values: pick.map((_, i) => tot(i)) }, ...(ac ? series : series.slice(1))];
   const val = c => ac ? pick[n - 1].v[c.id] : t.by[c.id], sum = ac ? net : t.assets;
   const cats = assetCats.map(c => {
     const v = val(c); return `<tr><td><span class="lg"><i style="background:${c.color}"></i>${esc(c.name)}</span></td><td class="num amt">${won(v)}</td><td class="num">${pctS(pct(v, sum))}</td></tr>`;
@@ -922,7 +922,7 @@ function widgetData() {
   const ks = byAcct() ? S.accounts.flatMap(x => Object.keys(x.hist || {})).sort() : pastKeys(), first = ks[0] || cur;
   const trend = []; for (let i = 11; i >= 0; i--) { const k = shiftYm(cur, -i); if (k >= first) trend.push(Math.round(netAt(k))); }
   const mix = (byAcct() ? KINDS.map(k => ({ n: k[1], c: k[2], v: S.accounts.filter(x => x.kind === k[0]).reduce((s, x) => s + x.balance, 0) })) : [{ n: '기초자산', c: UNALLOC.color, v: S.opening }, ...S.categories.filter(c => c.type === 'asset').map(c => ({ n: c.name, c: c.color, v: agg(pastKeys()).by[c.id] }))]).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
-  const top = mix.length > 5 ? [...mix.slice(0, 4), { n: '그 외', c: UNALLOC.color, v: mix.slice(4).reduce((s, x) => s + x.v, 0) }] : mix;
+  const top = mix.length > 5 ? [...mix.slice(0, 4), { n: '그 외', c: '#8a6d5a', v: mix.slice(4).reduce((s, x) => s + x.v, 0) }] : mix;
   const gs = S.goals.map(g => ({ g, i: goalInfo(g) })), pick = gs.find(o => o.i.left) || gs[0];
   return { v: 1, at: dstr(now), hide: !!S.hide, mode: S.theme.mode, acc: S.theme.acc, acc2: S.theme.acc2, total: Math.round(netNow()), diff: byAcct() ? (ad ? Math.round(ad.diff) : 0) : Math.round(m.assets),
     trend, mix: top, save: Array.from({ length: 6 }, (_, i) => { const k = shiftYm(cur, i - 5); return { m: +k.slice(5) + '월', v: Math.round(agg([k]).assets) }; }),

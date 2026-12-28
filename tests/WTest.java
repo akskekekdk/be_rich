@@ -29,6 +29,12 @@ public class WTest {
     // 앱을 안 열고 달이 바뀐 경우
     png("M_budget", WidgetRender.draw("budget", 140, 140, 1.5f, j(S), true, new SimpleDateFormat("yyyy-MM-dd").parse("2027-01-02"))); png("M_events", WidgetRender.draw("events", 280, 140, 1.5f, j(S), true, new SimpleDateFormat("yyyy-MM-dd").parse("2027-01-02"))); png("M_total", WidgetRender.draw("total", 280, 130, 1.5f, j(S), true, new SimpleDateFormat("yyyy-MM-dd").parse("2027-01-02")));
   }
+  /** 앱이 실제로 만든 위젯 자료(JSON 폴더)를 모든 위젯·여러 크기로 그림 */
+  @Test public void realData() throws Exception {
+    File[] fs = new File(OUT + "/../json").listFiles(); if (fs == null) return; Date d = new SimpleDateFormat("yyyy-MM-dd").parse("2026-02-10");
+    for (File f : fs) { JSONObject o = new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
+      for (Widgets.Type t : Widgets.Type.values()) { png("R_" + f.getName().charAt(0) + "_" + t, WidgetRender.draw(t.name(), t.w, t.h, 1.5f, o, true, d)); for (float w : new float[]{60, 180, 411}) for (float h : new float[]{50, 110, 400}) WidgetRender.draw(t.name(), w, h, 1, o, false, d); } }
+  }
   @Test public void providersAndClicks() throws Exception {
     Application x = RuntimeEnvironment.getApplication(); ShadowAppWidgetManager m = Shadows.shadowOf(AppWidgetManager.getInstance(x));
     Map<Widgets.Type, Integer> ids = new HashMap<>();
