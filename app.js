@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.7';
+const APP_VERSION = '1.4.8';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -579,9 +579,9 @@ function viewDash() {
   const keys = isM ? [U.ym] : keysOfYear(year);
   const a = agg(keys);
   const saveRate = pct(a.assets, a.income);
-  // 연도 비교는 올해 입력한 달과 같은 달끼리만 비교
-  const pk = isM ? [shiftYm(U.ym, -1)] : keys.filter(hasNum).map(k => shiftYm(k, -12));
-  const p0 = agg(pk), pv = p0.income || p0.used ? p0 : null, vs = isM ? '전월과' : '전년과';
+  // 연도 비교는 두 해 모두 기록한 달끼리만 비교 (작년에 몇 달만 썼으면 올해도 그 달만)
+  const both = isM ? [] : keys.filter(k => hasNum(k) && hasNum(shiftYm(k, -12))), cmp = isM ? a : agg(both);
+  const p0 = agg(isM ? [shiftYm(U.ym, -1)] : both.map(k => shiftYm(k, -12))), pv = p0.income || p0.used ? p0 : null, vs = isM ? '전월과' : '전년과';
   let main;
   if (!a.income && !a.used) main = `<div class="empty">아직 입력된 데이터가 없어요.<br>‘입력’ 탭에서 월급과 항목별 금액을 넣어보세요.</div>`;
   else if (U.chart === 'bar') main = barChart(items(a).filter(i => i.value !== 0 || i.id !== '_un'));
@@ -610,10 +610,10 @@ function viewDash() {
   const rows = list.map(i => `<tr>
     <td><span class="lg"><i style="background:${i.color}"></i>${esc(i.name)}</span></td>
     <td class="num amt">${won(i.value)}</td><td class="num">${pctS(pct(i.value, a.income))}</td>
-    ${pv ? `<td class="num">${i.id === '_un' ? '' : delta(i.value, pv.by[i.id], i.type === 'asset', '')}</td>` : ''}</tr>`).join('');
+    ${pv ? `<td class="num">${i.id === '_un' ? '' : delta(cmp.by[i.id], pv.by[i.id], i.type === 'asset', '')}</td>` : ''}</tr>`).join('');
   const net = netNow(), ad = byAcct() && acctDiff(shiftYm(ymOf(now), -1)), mv = byAcct() ? (ad ? ad.diff : 0) : agg([ymOf(now)]).assets;
   const mvT = byAcct() ? `계좌 ${S.accounts.length}개 잔액 합계` + (mv ? ' · ' : '') : mv ? '' : '이번 달 저축을 입력하면 변화가 보여요';
-  const d = (k, up) => pv ? ' ' + delta(a[k], pv[k], up, vs) : '';
+  const d = (k, up) => pv ? ' ' + delta(cmp[k], pv[k], up, vs) : '';
   return `
   ${hero('총 자산', net, mvT + (mv ? `이번 달 <b class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} <span class="amt">${short(Math.abs(mv))}</span></b>` : ''))}
   <div class="bar">${seg([['month', '월별'], ['year', '연도별']], U.period, 'period')}
@@ -627,7 +627,7 @@ function viewDash() {
   ${isM ? insights(a, pv) : ''}
   <div class="card"><h2>${isM ? '월급이 간 곳' : '한 해 월급이 간 곳'}</h2>${chips(CHARTS, U.chart, 'chart')}${['line', 'stack', 'area'].includes(U.chart) ? rangeChips(isM) : ''}<div class="chart">${main}</div></div>
   ${isM ? budgetCard(a) : ''}
-  <div class="card"><h2>항목별 수치</h2><table><tr><th>항목</th><th>금액</th><th>비중</th>${pv ? `<th>${isM ? '전월 대비' : '전년 대비'}</th>` : ''}</tr>${rows}</table></div>
+  <div class="card"><h2>항목별 수치</h2><table><tr><th>항목</th><th>금액</th><th>비중</th>${pv ? `<th>${isM ? '전월 대비' : '전년 대비'}</th>` : ''}</tr>${rows}</table>${pv && !isM && both.length < keys.filter(hasNum).length ? `<p class="note">전년 대비는 두 해 모두 기록한 ${both.map(k => +k.slice(5)).join('·')}월만 비교했어요.</p>` : ''}</div>
   ${S.goals.length && !U.goal ? `<div class="card"><h2>목표</h2>${S.goals.slice(0, 2).map(goalCard).join('')}</div>` : ''}`;
 }
 
@@ -954,7 +954,7 @@ function pushWidget() {
 }
 function queueWidget() { if (NATIVE && !wgTimer) wgTimer = setTimeout(pushWidget, 400); }
 function openView(r) { // 위젯을 눌러 들어온 화면으로 이동
-  const v = r && r.view; if (!VIEWS[v] || !leaveOk('acc', 'goal', 'tr', 'bud')) return;
+  const v = r && r.view; if (!VIEWS[v] || !leaveOk('acc', 'goal', 'tr', 'bud')) return; late();
   U.view = v; U.goal = U.edit = U.tr = null; U.bud = false; if (v === 'input') U.inYm = ymOf(now); render(true); scrollTo(0, 0);
 }
 const wgCard = () => getWg() ? `<div class="card"><h2>홈 화면 위젯</h2><div class="wgs">${WIDGETS.map(w => `<div class="wg"><div class="wgp"><img data-wg="${w[0]}" alt="${w[1]} 미리보기"></div><b>${w[1]}</b><small>${w[2]}</small><button class="btn ghost" data-act="pin" data-v="${w[0]}">추가</button></div>`).join('')}</div>
@@ -985,7 +985,7 @@ function moneyInput(el) { // 천 단위 쉼표를 넣으면서 커서 위치를 
 const isTyping = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
 document.addEventListener('click', e => {
   const nav = e.target.closest('#nav button');
-  if (nav) { if (!leaveOk('acc', 'goal', 'tr', 'bud')) return; U.view = nav.dataset.view; U.goal = null; U.bud = false; U.edit = null; U.tr = null; render(true); scrollTo(0, 0); return; }
+  if (nav) { if (!leaveOk('acc', 'goal', 'tr', 'bud')) return; late(); U.view = nav.dataset.view; U.goal = null; U.bud = false; U.edit = null; U.tr = null; render(true); scrollTo(0, 0); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const v = b.dataset.v, act = b.dataset.act;
   const form = { newacc: 'acc', edit: 'acc', newgoal: 'goal', editgoal: 'goal', newtr: 'tr', edittr: 'tr', editbud: 'bud' }[act];
@@ -995,7 +995,7 @@ document.addEventListener('click', e => {
     i.focus(); i.setSelectionRange(i.value.length, i.value.length); i.dispatchEvent(new Event('input', { bubbles: true })); return;
   }
   // 폼을 열어 둔 채 이체일이 지났으면 밀린 이체부터 반영. 직접 고친 칸은 render가 유지하고, 손대지 않은 잔액은 이체 뒤 값이 됨
-  if (['saveacc', 'delacc', 'savetr', 'deltr', 'togtr', 'undotr'].includes(act) && dstr(new Date()) !== dstr(now)) catchUp();
+  if (/^(save|cancel|del)(acc|tr|goal|bud)$|^(tog|undo)tr$/.test(act)) late();
   switch (act) {
     case 'period': U.period = v; break;
     case 'chart': U.chart = v; break;
@@ -1138,6 +1138,7 @@ function rollover() {
   if (document.hidden || dstr(new Date()) === dstr(now) || U.edit || U.goal || U.bud || U.tr || isTyping()) return;
   catchUp();
 }
+const late = () => { if (dstr(new Date()) !== dstr(now)) catchUp(); }; // 자동 확인(30초)을 기다리지 않고 바로 반영
 function catchUp() {
   const d = new Date(), old = ymOf(now), cur = ymOf(d); now = d;
   if (U.ym === old) U.ym = cur; if (U.inYm === old) U.inYm = cur;
