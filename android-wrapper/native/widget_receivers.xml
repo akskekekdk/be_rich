@@ -38,3 +38,15 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick" />
         </receiver>
+        <receiver android:name=".Widgets$Spend" android:exported="false" android:label="@string/widget_spend">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_spend" />
+        </receiver>
+        <receiver android:name=".Widgets$Cap" android:exported="false" android:label="@string/widget_cap">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cap" />
+        </receiver>
+        <receiver android:name=".Widgets$Caps" android:exported="false" android:label="@string/widget_caps">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_caps" />
+        </receiver>

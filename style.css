@@ -301,7 +301,18 @@ html{scroll-padding:calc(var(--top) + 12px) 0 calc(var(--bot) + 92px)}
 .evm{border:0;margin:0}.evm summary{padding:10px 0 0}
 .rp{justify-content:space-between;align-items:flex-start}.rp>span{color:var(--mut);white-space:nowrap}.rp>div{text-align:right;min-width:0}
 .warnt{color:var(--warn);margin:4px 0 8px}
-.yb{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;margin-bottom:14px;border-radius:var(--r);border:1px solid var(--line);color:var(--txt);background:linear-gradient(100deg,color-mix(in srgb,var(--acc) 20%,var(--panel)),var(--panel))}
-.yb span{flex:1;min-width:0}.yb b{display:block;font-size:15px}.yb small{display:block;color:var(--mut);font-size:12px;margin-top:3px}.yb i{font-style:normal;color:var(--mut);font-size:20px}.yb svg{flex:none;color:var(--acc-ink)}
+.yb,.qk{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 16px;margin-bottom:14px;border-radius:var(--r);border:1px solid var(--line);color:var(--txt);background:linear-gradient(100deg,color-mix(in srgb,var(--acc) 20%,var(--panel)),var(--panel))}
+:is(.yb,.qk) span:not(.amt){flex:1;min-width:0}:is(.yb,.qk) b{display:block;font-size:15px}:is(.yb,.qk) small{display:block;color:var(--mut);font-size:12px;margin-top:3px}:is(.yb,.qk) i{font-style:normal;color:var(--mut);font-size:20px}:is(.yb,.qk) svg{flex:none;color:var(--acc-ink)}
 .btn.sm{padding:8px 12px;min-height:38px;font-size:13px}
 @media(max-width:299px){.cat .txt{padding-left:4px;padding-right:2px;font-size:13px}.ev{gap:8px}.sb>div,.ev>div{flex-basis:6.5em}}
+
+/* ── v1.7 지출 바로 적기 ── */
+.inseg{margin-bottom:14px}.inseg .seg{display:flex}.inseg .seg button{flex:1}
+.qk{padding:11px 14px}.qk svg.ic{color:var(--on-acc);background:var(--acc);border-radius:10px;padding:5px;width:30px;height:30px}
+.field.big input{font-size:22px;font-weight:700}.field.big input:not([type=color]):not([type=date]){flex:1 1 150px}
+.lc{margin:0;padding:2px 0}.lc button{display:flex;align-items:center;gap:7px;padding:9px 13px}.lc i{width:9px;height:9px;border-radius:3px;flex:none}
+.dot{width:10px;height:10px;border-radius:3px;flex:none}.sb.cur{background:color-mix(in srgb,var(--acc) 10%,transparent);border-radius:10px;padding-left:8px;padding-right:8px}
+.ld{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);padding:14px 0 6px;font-weight:600}.trs+.ld{padding-top:6px}.ld+.sb{border-top:0;padding-top:6px}
+.fx+.fx{margin-top:-14px}
+.wg .sel{width:100%;margin:4px 0;font-size:12px;padding:7px 8px;text-overflow:ellipsis}
+.btn.wide{flex:1 1 auto}

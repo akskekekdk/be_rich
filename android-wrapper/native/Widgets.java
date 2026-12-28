@@ -21,7 +21,8 @@ public final class Widgets {
     enum Type {
         total(Total.class, "assets", 280, 130), pill(Pill.class, "dash", 280, 64), flower(Flower.class, "dash", 140, 140),
         budget(Budget.class, "dash", 140, 140), goal(Goal.class, "assets", 140, 140), mix(Mix.class, "assets", 280, 130),
-        save(Save.class, "dash", 280, 130), events(Events.class, "acct", 280, 140), accts(Accts.class, "acct", 280, 200), quick(Quick.class, "input", 280, 64);
+        save(Save.class, "dash", 280, 130), events(Events.class, "acct", 280, 140), accts(Accts.class, "acct", 280, 200), quick(Quick.class, "input", 280, 64),
+        spend(Spend.class, "log", 280, 64), cap(Cap.class, "perk", 140, 140), caps(Caps.class, "perk", 280, 140);
 
         final Class<?> cls;
         final String view;
@@ -99,6 +100,9 @@ public final class Widgets {
     public static class Events extends Base {}
     public static class Accts extends Base {}
     public static class Quick extends Base {}
+    public static class Spend extends Base {}
+    public static class Cap extends Base {}
+    public static class Caps extends Base {}
 
     private Widgets() {}
 }

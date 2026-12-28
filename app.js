@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7.0';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -13,7 +13,7 @@ const CAP_DEF = () => [
   { id: 'isa', name: 'ISA', kind: 'pay', limit: 20000000, parts: [{ id: 'a', name: '납입', max: 0 }], months: {} }];
 const CAP_NOTE = { pen: '세액공제를 받는 한도예요. 연금저축은 600만원까지만 인정돼요. (2026년 기준, 해마다 바뀔 수 있어요)', isa: '1년에 새로 넣을 수 있는 금액이에요. 지난해에서 넘어온 한도가 있으면 한도를 직접 고쳐 주세요. (2026년 기준)' };
 const NTF_DEF = { on: false, hour: 9, mat: true, tr: true, sub: true, rec: true };
-const FORMS = ['acc', 'goal', 'tr', 'bud', 'sub', 'cap'];
+const FORMS = ['acc', 'goal', 'tr', 'bud', 'sub', 'cap', 'log'];
 const defaults = () => ({
   opening: 0,
   categories: [
@@ -29,6 +29,8 @@ const defaults = () => ({
   accounts: [], // {id,bank,name,kind,balance,rate,monthly,maturity,memo,color,hist:{'YYYY-MM':잔액}}
   months: {}, // 'YYYY-MM': { salary, other, amounts:{catId:number} }
   subs: [], // 고정비·구독 {id,name,amount,day,cycle:'m'|'y',mon,cat,on}
+  log: [], // 바로 적은 지출 {id,d:'YYYY-MM-DD',c:항목id,a:금액,m:메모}. 금액은 그달 amounts에도 더해 둠
+  wcap: 'perk', // 둥근 한도 위젯에 보일 한도
   caps: CAP_DEF(), // 그 밖의 연간 한도 (연금·ISA·직접 추가)
   ntf: { ...NTF_DEF }, // 휴대폰 알림
   perk: { limit: PERK_LIMIT, months: {} }, // 임직원 할인 사용액 'YYYY-MM': { market, oy } — 자산·지출 계산에는 넣지 않음
@@ -81,6 +83,9 @@ function norm(d) {
   const mid = (v, lo, hi, def) => Math.min(hi, Math.max(lo, Math.round(n(v)) || def));
   d.subs = list(d.subs).map(x => ({ id: sid(x.id), name: str(x.name) || '고정비', amount: pos(x.amount), day: mid(x.day, 1, 31, 1), cycle: x.cycle === 'y' ? 'y' : 'm', mon: mid(x.mon, 1, 12, 1), cat: d.categories.some(c => c.id === sid(x.cat)) ? sid(x.cat) : '', on: x.on !== false })).filter(x => x.amount > 0);
   uniq(d.subs, 's');
+  d.log = list(d.log).map(x => ({ id: sid(x.id), d: str(x.d), c: sid(x.c), a: pos(x.a), m: str(x.m) })).filter(x => isYmd(x.d) && x.a > 0 && d.categories.some(c => c.id === x.c));
+  uniq(d.log, 'x');
+  d.wcap = d.caps.some(c => c.id === d.wcap) ? d.wcap : 'perk';
   const nt = obj(d.ntf);
   d.ntf = { on: !!nt.on, hour: nt.hour === undefined ? NTF_DEF.hour : Math.min(23, Math.max(0, Math.round(n(nt.hour)))), mat: nt.mat !== false, tr: nt.tr !== false, sub: nt.sub !== false, rec: nt.rec !== false };
   const t = obj(d.theme);
@@ -104,6 +109,8 @@ function snap(why) {
   }
   return false;
 }
+// 저장 공간이 모자라면 가장 최근 것만 남기고 옛 자동 백업을 비움
+function trimBak() { const a = snaps(); if (a.length < 2) return false; try { localStorage.setItem(BAK, JSON.stringify(a.slice(0, 1))); return true; } catch { return false; } }
 // 새 버전으로 처음 열렸으면 새 코드가 데이터를 건드리기 전에 보관
 try { if (localStorage.getItem(VER) !== APP_VERSION) { snap('업데이트 직후'); localStorage.setItem(VER, APP_VERSION); } } catch {}
 let S;
@@ -142,16 +149,17 @@ function applyTheme() {
 applyTheme();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.theme.mode === 'auto') { applyTheme(); render(); } });
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); save.err = false; queueWidget(); return true; }
+  const put = () => localStorage.setItem(KEY, JSON.stringify(S));
+  try { try { put(); } catch (e) { if (!trimBak()) throw e; put(); } save.err = false; queueWidget(); return true; }
   catch (e) { if (!save.err) alert('저장 공간이 부족하거나 저장이 막혀 있어 변경 내용을 저장하지 못했어요. 설정에서 백업을 내보내 주세요.'); save.err = true; return false; }
 }
 
 let now = new Date();
 function ymOf(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
-const U = { view: 'dash', period: 'month', ym: ymOf(now), chart: 'bar', mRange: 12, yRange: 5, aGran: 'month', aChart: 'area', inYm: ymOf(now), pYear: now.getFullYear(), goal: null, bud: false, tr: null, sub: null, cap: 'perk', capf: null, rYear: now.getFullYear() };
-const formOf = () => ({ acc: U.edit, goal: U.goal, tr: U.tr, bud: U.bud, sub: U.sub, cap: U.capf });
-const anyForm = () => Object.values(formOf()).some(Boolean);
-const closeForms = () => { U.edit = U.goal = U.tr = U.sub = U.capf = null; U.bud = false; };
+const U = { view: 'dash', period: 'month', ym: ymOf(now), chart: 'bar', mRange: 12, yRange: 5, aGran: 'month', aChart: 'area', inYm: ymOf(now), pYear: now.getFullYear(), goal: null, bud: false, tr: null, sub: null, cap: 'perk', capf: null, log: null, logCat: '', rYear: now.getFullYear() };
+const formOf = () => ({ acc: U.edit, goal: U.goal, tr: U.tr, bud: U.bud, sub: U.sub, cap: U.capf, log: U.log });
+const anyForm = () => Object.entries(formOf()).some(([k, v]) => v && !(k === 'log' && v === 'new')); // 늘 열려 있는 지출 적기 칸은 빼고 봄
+const closeForms = () => { U.edit = U.goal = U.tr = U.sub = U.capf = U.log = null; U.bud = false; };
 const UNALLOC = { id: '_un', name: '미배정', color: '#74829c' };
 
 /* ───────── 계산 ───────── */
@@ -303,6 +311,7 @@ addEventListener('scroll', hideTip, { passive: true });
 /* ───────── 화면 공통 ───────── */
 const icon = (n, s = 20) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 const ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
   in: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>', out: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
   save: '<path d="M4 18l5-6 4 3 7-9M15 6h5v5"/>', wait: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>',
@@ -645,6 +654,7 @@ function viewDash() {
   const d = (k, up) => pv ? ' ' + delta(cmp[k], pv[k], up, vs) : '';
   return `
   ${hero('총 자산', net, mvT + (mv ? `이번 달 <b class="${mv > 0 ? 'up' : 'down'}">${mv > 0 ? '▲' : '▼'} <span class="amt">${short(Math.abs(mv))}</span></b>` : ''))}
+  <button class="qk" data-act="golog">${icon('plus', 20)}<span><b>지출 적기</b><small>오늘 쓴 돈 ${amt(logDay(dstr(now)))}</small></span><i>›</i></button>
   ${isM ? yearBanner() : ''}
   <div class="bar">${seg([['month', '월별'], ['year', '연도별']], U.period, 'period')}
     <div class="stepper"><button data-act="step" data-v="-1" aria-label="이전">‹</button><span>${isM ? ymLabel(U.ym) : year + '년'}</span><button data-act="step" data-v="1" aria-label="다음">›</button></div></div>
@@ -665,10 +675,11 @@ const NEG = '<button class="neg" data-act="neg" aria-label="마이너스 전환"
 function viewInput() {
   const m = mget(U.inYm);
   const fields = S.categories.map(c => `<div class="field"><label><i style="background:${c.color}"></i><span class="nm">${esc(c.name)}</span><small style="color:var(--mut)">${c.type === 'asset' ? '자산' : '지출'}</small></label>${c.type === 'asset' ? NEG : ''}
-    <input inputmode="numeric" data-in="${c.id}" value="${m.amounts[c.id] ? m.amounts[c.id].toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>${subSum(c.id, U.inYm) ? `<button class="link fx" data-act="fillsub" data-v="${c.id}" hidden>목록 합계 ${amt(subSum(c.id, U.inYm))} 넣기</button>` : ''}`).join('');
+    <input inputmode="numeric" data-in="${c.id}" value="${m.amounts[c.id] ? m.amounts[c.id].toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>${logRow(c.id)}${subSum(c.id, U.inYm) ? `<button class="link fx" data-act="fillsub" data-v="${c.id}" hidden>${logSum(c.id, U.inYm) ? '목록과 기록' : '목록'} 합계 ${amt(autoSum(c.id, U.inYm))} 넣기</button>` : ''}`).join('');
   return `
   <div class="bar"><h1 style="font-size:20px">월별 입력</h1>
     <div class="stepper"><button data-act="instep" data-v="-1" aria-label="이전 달">‹</button><span>${ymLabel(U.inYm)}</span><button data-act="instep" data-v="1" aria-label="다음 달">›</button></div></div>
+  ${inSeg()}
   <div class="card"><div class="form">
     <div class="field"><label>월급</label><input inputmode="numeric" data-in="salary" value="${m.salary ? m.salary.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>
     <div class="field"><label>기타 수입 <small style="color:var(--mut)">상여·부수입</small></label><input inputmode="numeric" data-in="other" value="${m.other ? m.other.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>
@@ -683,7 +694,7 @@ function updateRemain() {
   const a = agg([U.inYm]), el = $('#remain'); if (!el) return;
   $('#iflow').innerHTML = flowBar(items(a));
   el.textContent = won(a.unalloc); el.className = 'num ' + (a.unalloc < 0 ? 'down' : 'up');
-  document.querySelectorAll('.fx').forEach(b => { const v = mget(U.inYm).amounts[b.dataset.v] || 0; b.hidden = v === subSum(b.dataset.v, U.inYm) || (!!v && U.inYm < ymOf(now)); });
+  document.querySelectorAll('[data-act=fillsub]').forEach(b => { const v = mget(U.inYm).amounts[b.dataset.v] || 0; b.hidden = v === autoSum(b.dataset.v, U.inYm) || (!!v && U.inYm < ymOf(now)); });
 }
 
 /* ───────── 연간 한도 (임직원 할인·연금·ISA·직접 추가) ───────── */
@@ -783,17 +794,65 @@ function subCard() {
 function syncSubs(fn) {
   const ks = Object.keys(S.months).filter(k => k >= ymOf(new Date()) && hasNum(k)), old = ks.map(k => S.categories.map(c => subSum(c.id, k))); let did = 0;
   fn();
-  ks.forEach((k, i) => { const m = S.months[k]; S.categories.forEach((c, j) => { const nv = subSum(c.id, k); if (nv === old[i][j] || (m.amounts[c.id] || 0) !== old[i][j]) return; if (nv) m.amounts[c.id] = nv; else delete m.amounts[c.id]; m.fx = 1; did++; }); tidyMonth(k); });
+  ks.forEach((k, i) => { const m = S.months[k]; S.categories.forEach((c, j) => { const nv = subSum(c.id, k); if (nv === old[i][j] || (m.amounts[c.id] || 0) - logSum(c.id, k) !== old[i][j]) return; const t = nv + logSum(c.id, k); if (t) m.amounts[c.id] = t; else delete m.amounts[c.id]; m.fx = 1; did++; }); tidyMonth(k); });
   return did;
 }
 const syncSub = () => { const c = $('[data-sub="cycle"]'); if (c) $('[data-yr]').hidden = c.value !== 'y'; };
 // 그달에 처음 금액을 적을 때 한 번만, 비어 있는 항목을 목록 합계로 채움
 function autoFill(ym, skip) {
-  const m = S.months[ym]; if (!m || m.fx || ym < ymOf(new Date()) || !S.subs.length) return;
+  const m = S.months[ym]; if (!m || m.fx || ym < ymOf(new Date()) || !S.subs.length) return [];
   m.fx = 1; const did = [];
-  S.categories.forEach(c => { const v = subSum(c.id, ym); if (!v || c.id === skip || m.amounts[c.id]) return; m.amounts[c.id] = v; did.push(c.name); const el = $(`[data-in="${c.id}"]`); if (el) el.value = v.toLocaleString('ko-KR'); });
+  S.categories.forEach(c => { const L = logSum(c.id, ym), v = subSum(c.id, ym) + L; if (v === L || c.id === skip || (m.amounts[c.id] || 0) !== L) return; m.amounts[c.id] = v; did.push(c.name); const el = $(`[data-in="${c.id}"]`); if (el) el.value = v.toLocaleString('ko-KR'); });
   if (did.length) toast(`${did.join(', ')} 금액을 목록 합계로 채웠어요`);
+  return did;
 }
+
+/* ───────── 지출 바로 적기 ───────── */
+// 기록은 S.log에 남기고, 금액은 그달 항목 합계(amounts)에 더해 둠. 합계를 직접 고치면 고친 금액이 그대로 쓰임
+const logOf = ym => S.log.filter(x => x.d.startsWith(ym));
+const logSum = (cat, ym) => S.log.reduce((s, x) => s + (x.c === cat && x.d.startsWith(ym) ? x.a : 0), 0);
+const logDay = d => S.log.reduce((s, x) => s + (x.d === d ? x.a : 0), 0);
+const autoSum = (cat, ym) => subSum(cat, ym) + logSum(cat, ym);
+const catOf = id => S.categories.find(c => c.id === id);
+function logAdd(cat, d, a) { // 그달 항목 합계에 더하거나(a>0) 뺌(a<0). 직접 적은 합계보다 많이 빼서 마이너스가 되지는 않게 함
+  const ym = d.slice(0, 7), m = S.months[ym] || (S.months[ym] = { salary: 0, other: 0, amounts: {} }), old = m.amounts[cat] || 0, v = old + a;
+  if (a < 0 && old >= 0 && v <= 0) delete m.amounts[cat]; else m.amounts[cat] = v;
+  tidyMonth(ym);
+}
+const inSeg = () => `<div class="inseg">${seg([['input', '월별 입력'], ['log', '지출 적기']], U.view, 'inseg')}</div>`;
+const logRow = id => { const n = logOf(U.inYm).filter(x => x.c === id).length; return n ? `<button class="link fx" data-act="inseg" data-v="log">바로 적은 지출 ${n}건 · ${amt(logSum(id, U.inYm))}</button>` : ''; };
+// 처음 고를 항목: 이번에 고른 것 → 마지막으로 적은 항목 → 생활비 → 첫 지출 항목
+const logCats = cur => S.categories.filter(c => c.type === 'expense' || c.id === cur);
+function logPick() {
+  const ok = id => logCats().some(c => c.id === id), last = S.log[S.log.length - 1];
+  return [U.logCat, last && last.c, 'living', (logCats()[0] || {}).id].find(ok) || '';
+}
+function logForm() {
+  const x = S.log.find(y => y.id === U.log) || { d: dstr(now), c: logPick(), a: 0, m: '' }, ed = U.log !== 'new', L = logCats(ed ? x.c : '');
+  if (!L.length) return '<div class="card"><div class="empty sm">설정에서 지출 항목을 먼저 만들어 주세요.</div></div>';
+  return `<div class="card"><h2>${ed ? '지출 고치기' : '얼마를 썼나요?'}</h2><div class="form">
+    <div class="field big"><label>금액</label><input inputmode="numeric" data-money data-log="a" aria-label="금액" value="${x.a ? x.a.toLocaleString('ko-KR') : ''}" placeholder="0"><u>원</u></div>
+    <div class="chips caps lc" role="group" aria-label="항목">${L.map(c => `<button data-act="logcat" data-v="${c.id}" class="${c.id === x.c ? 'on' : ''}" aria-pressed="${c.id === x.c}"><i style="background:${c.color}"></i>${esc(c.name)}</button>`).join('')}</div><input data-log="c" value="${x.c}" hidden>
+    <div class="field"><label>메모 (선택)</label><input data-log="m" value="${esc(x.m)}" placeholder="예) 점심" maxlength="60"></div>
+    <div class="field"><label>날짜</label><input type="date" data-log="d" value="${x.d}" max="${dstr(now)}"></div>
+    <div class="row"><button class="btn wide" data-act="savelog">${ed ? '저장' : '적기'}</button>${ed ? '<button class="btn ghost" data-act="cancellog">취소</button><button class="btn danger" data-act="dellog">삭제</button>' : ''}</div></div></div>`;
+}
+const syncLog = () => { const h = $('[data-log="c"]'); if (h) document.querySelectorAll('.lc button').forEach(b => { const on = b.dataset.v === h.value; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); };
+const resetLog = () => document.querySelectorAll('[data-log]').forEach(i => { i.value = i.defaultValue; });
+function viewLog() {
+  const ym = U.inYm, L = logOf(ym), today = dstr(now), days = [...new Set(L.map(x => x.d))].sort().reverse(), sum = l => l.reduce((s, x) => s + x.a, 0), wk = d => '일월화수목금토'[new Date(d + 'T00:00:00').getDay()];
+  const row = x => { const c = catOf(x.c); return `<div class="sb ${x.id === U.log ? 'cur' : ''}" role="button" tabindex="0" data-act="editlog" data-v="${x.id}"><i class="dot" style="background:${c.color}"></i><div><b>${esc(x.m || c.name)}</b>${x.m ? `<small>${esc(c.name)}</small>` : ''}</div><b class="num amt">${won(x.a)}</b></div>`; };
+  const list = days.map(d => { const l = L.filter(x => x.d === d).reverse(); return `<div class="ld"><span>${d === today ? '오늘 · ' : ''}${mdT(d)} (${wk(d)})</span>${amt(sum(l))}</div>${l.map(row).join('')}`; }).join('');
+  return `
+  <div class="bar"><h1 style="font-size:20px">지출 적기</h1>
+    <div class="stepper"><button data-act="instep" data-v="-1" aria-label="이전 달">‹</button><span>${ymLabel(ym)}</span><button data-act="instep" data-v="1" aria-label="다음 달">›</button></div></div>
+  ${inSeg()}
+  ${logForm()}
+  <div class="card"><div class="ch"><h2>${+ym.slice(5)}월에 적은 지출</h2>${S.log.length ? '<button class="link" data-act="logcsv">엑셀로 내보내기</button>' : ''}</div>
+    ${L.length ? `<p class="trs">${L.length}건 · ${amt(sum(L))}</p>${list}` : '<div class="empty sm">이 달에 적은 지출이 없어요.</div>'}
+    <p class="note">적은 금액은 그달 항목 합계에 바로 더해져요. 합계를 ‘월별 입력’에서 직접 고치면 고친 금액이 그대로 쓰여요.</p></div>`;
+}
+function logCsv() { return csvOf([['날짜', '항목', '금액', '메모'], ...[...S.log].sort((a, b) => a.d.localeCompare(b.d)).map(x => [x.d, catOf(x.c).name, x.a, x.m])]); }
 
 /* ───────── 다가오는 일정 ───────── */
 const EV = { mat: '만기', tr: '자동이체', sub: '결제일' };
@@ -968,10 +1027,11 @@ function viewSettings() {
     <p class="note">업데이트·초기화·불러오기 전 데이터를 앱 안에 최근 3개까지 보관해요. <button class="link" data-act="clearbak" style="font-size:12px">모두 지우기</button></p>` : ''}</div>`;
 }
 
-const VIEWS = { acct: viewAcct, dash: viewDash, input: viewInput, assets: viewAssets, perk: viewPerk, report: viewReport, settings: viewSettings };
+const VIEWS = { acct: viewAcct, dash: viewDash, input: viewInput, log: viewLog, assets: viewAssets, perk: viewPerk, report: viewReport, settings: viewSettings };
 // 폼에서 직접 고친 칸인지
 const edited = i => i.value !== (i.options ? ([...i.options].find(x => x.defaultSelected) || i.options[0] || {}).value : i.defaultValue);
-const dirty = (...fs) => fs.some(f => [...document.querySelectorAll(`#main [data-${f}]`)].some(edited));
+// 새 지출은 금액이나 메모를 적었을 때만 작성 중으로 봄
+const dirty = (...fs) => fs.some(f => [...document.querySelectorAll(f === 'log' && U.log === 'new' ? '#main [data-log="a"],#main [data-log="m"]' : `#main [data-${f}]`)].some(edited));
 const leaveOk = (...fs) => !dirty(...fs) || confirm('작성 중인 내용이 저장되지 않았어요. 그만둘까요?');
 // 다시 그려도 작성 중인 입력값·펼친 내역·가로 스크롤·키보드 초점이 사라지지 않게 함
 function keepUi(m) {
@@ -1010,15 +1070,17 @@ function render(enter) {
   if (U.sub && U.sub !== 'new' && !S.subs.some(x => x.id === U.sub)) U.sub = null;
   if (U.cap !== 'perk' && !S.caps.some(c => c.id === U.cap)) U.cap = 'perk';
   if (U.capf && U.capf !== 'new' && U.capf !== U.cap) U.capf = null;
+  U.log = U.view !== 'log' ? null : S.log.some(x => x.id === U.log) ? U.log : 'new';
   const m = $('#main'), keep = keepUi(m);
   m.innerHTML = VIEWS[U.view](); fit(); keep();
   render.at = { view: U.view, ...formOf() };
   m.classList.toggle('enter', !!enter);
-  document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.view === (U.view === 'report' ? 'dash' : U.view); b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.view === ({ report: 'dash', log: 'input' }[U.view] || U.view); b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   if (U.view === 'input') updateRemain();
   if (U.view === 'settings') { if (upState) showUp(); wgPreviews(); }
   if (U.view === 'acct') syncAcc();
   if (U.view === 'input') syncSub();
+  if (U.view === 'log') syncLog();
   if (enter && !matchMedia('(prefers-reduced-motion: reduce)').matches) countUp(m.querySelector('[data-n]'));
 }
 function countUp(el) {
@@ -1027,7 +1089,7 @@ function countUp(el) {
   requestAnimationFrame(f);
 }
 let lastW = innerWidth;
-addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (U.view !== 'input' && U.view !== 'perk' && U.view !== 'settings' && !anyForm()) render(); } });
+addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (!['input', 'log', 'perk', 'settings'].includes(U.view) && !anyForm()) render(); } });
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); }
 
 /* ───────── 업데이트 ───────── */
@@ -1055,11 +1117,14 @@ async function saveText(name, text, mime) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-function toCsv() {
+function csvOf(rows) {
   const q = v => { v = String(v == null ? '' : v); if (/^[=+@\t\r]|^-(?![\d.]+$)/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
+}
+function toCsv() {
   const rows = [['월', '월급', '기타수입', ...S.categories.map(c => c.name), '미배정', '메모']];
   allKeys().forEach(k => { const m = S.months[k], a = agg([k]); rows.push([k, m.salary || 0, m.other || 0, ...S.categories.map(c => a.by[c.id]), a.unalloc, m.memo]); });
-  return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
+  return csvOf(rows);
 }
 let installing = false, upState = null;
 // 내려받는 동안 화면이 다시 그려지거나 다른 탭에 다녀와도 진행 상태와 결과를 보여 줌
@@ -1132,7 +1197,7 @@ async function checkUpdate() {
 }
 
 /* ───────── 홈 화면 위젯 (안드로이드 앱) ───────── */
-const WIDGETS = [['total', '총 자산 카드', '4×2 · 추이 그래프'], ['pill', '총 자산 알약', '4×1 · 한 줄'], ['flower', '총 자산 꽃', '2×2 · 꽃 모양'], ['budget', '남은 예산', '2×2 · 원형'], ['goal', '목표 달성률', '2×2 · 육각형'], ['mix', '자산 구성', '4×2 · 도넛'], ['save', '월별 저축', '4×2 · 막대'], ['events', '다가오는 일정', '4×2 · 이체·결제·만기'], ['accts', '계좌 잔액', '4×3 · 목록'], ['quick', '빠른 실행', '4×1 · 버튼 3개']];
+const WIDGETS = [['total', '총 자산 카드', '4×2 · 추이 그래프'], ['pill', '총 자산 알약', '4×1 · 한 줄'], ['flower', '총 자산 꽃', '2×2 · 꽃 모양'], ['budget', '남은 예산', '2×2 · 원형'], ['goal', '목표 달성률', '2×2 · 육각형'], ['mix', '자산 구성', '4×2 · 도넛'], ['save', '월별 저축', '4×2 · 막대'], ['events', '다가오는 일정', '4×2 · 이체·결제·만기'], ['accts', '계좌 잔액', '4×3 · 목록'], ['quick', '빠른 실행', '4×1 · 버튼 3개'], ['spend', '지출 적기', '4×1 · 오늘 쓴 돈'], ['cap', '연간 한도', '2×2 · 둥근 그래프'], ['caps', '연간 한도 목록', '4×2 · 막대']];
 let wgPlugin;
 function getWg() {
   if (!NATIVE) return null; const C = window.Capacitor;
@@ -1148,6 +1213,7 @@ function evAll(days) { // 앞으로의 이체·결제일·만기
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 const upcoming = days => evAll(days).slice(0, 40);
+const wcap = () => S.caps.some(c => c.id === S.wcap) ? S.wcap : 'perk';
 function widgetData() {
   const cur = ymOf(now), m = agg([cur]), ex = S.categories.filter(c => c.type === 'expense' && c.budget > 0), ad = byAcct() ? acctDiff(shiftYm(cur, -1)) : null;
   const ks = byAcct() ? S.accounts.flatMap(x => Object.keys(x.hist || {})).sort() : pastKeys(), first = ks[0] || cur;
@@ -1159,6 +1225,8 @@ function widgetData() {
     trend, mix: top, save: Array.from({ length: 6 }, (_, i) => { const k = shiftYm(cur, i - 5); return { m: +k.slice(5) + '월', v: Math.round(agg([k]).assets) }; }),
     budget: ex.length ? { ym: cur, limit: ex.reduce((s, c) => s + c.budget, 0), used: ex.reduce((s, c) => s + m.by[c.id], 0) } : null,
     goal: pick ? { n: pick.g.name, p: Math.floor(pick.i.p * 10) / 10, cur: Math.round(pick.i.cur), target: pick.g.target } : null,
+    spend: { d: dstr(now), day: logDay(dstr(now)), ym: cur, month: Math.round(m.spent) }, cap: wcap(),
+    caps: ['perk', ...S.caps.map(c => c.id)].slice(0, 12).map(id => { const c = capGet(id), i = perkInfo(now.getFullYear(), c); return { id, n: c.name, k: c.kind, y: now.getFullYear(), limit: i.limit, used: i.used, left: i.left, parts: c.parts.map((p, j) => ({ c: p.color, v: i.eff[j] })) }; }),
     events: upcoming(120), accts: [...S.accounts].sort((a, b) => b.balance - a.balance).slice(0, 10).map(x => ({ n: accName(x.id), b: ini(x), c: x.color, v: x.balance })) };
 }
 let wgSent = '', wgTimer = 0, lnTimer = 0;
@@ -1216,11 +1284,13 @@ function ntfCard() {
     <p class="note" style="margin-top:4px">금액은 알림에 적지 않아요. 휴대폰 절전 상태에 따라 조금 늦을 수 있어요.</p>
     <button class="btn ghost" style="margin-top:12px" data-act="testntf">시험 알림 보내기</button>` : ''}</div>`;
 }
+const focusLog = () => { const i = $('[data-log="a"]'); if (i) i.focus({ preventScroll: true }); };
 function openView(r) { // 위젯을 눌러 들어온 화면으로 이동
   const v = r && r.view; if (!VIEWS[v] || !leaveOk(...FORMS)) return; late();
-  U.view = v; closeForms(); if (v === 'input') U.inYm = isYm(r.ym || '') ? r.ym : ymOf(now); render(true); scrollTo(0, 0);
+  U.view = v; closeForms(); if (v === 'input' || v === 'log') U.inYm = isYm(r.ym || '') ? r.ym : ymOf(now); if (v === 'perk') { U.cap = wcap(); U.pYear = now.getFullYear(); }
+  render(true); scrollTo(0, 0); if (v === 'log') focusLog();
 }
-const wgCard = () => getWg() ? `<div class="card"><h2>홈 화면 위젯</h2><div class="wgs">${WIDGETS.map(w => `<div class="wg"><div class="wgp"><img data-wg="${w[0]}" alt="${w[1]} 미리보기"></div><b>${w[1]}</b><small>${w[2]}</small><button class="btn ghost" data-act="pin" data-v="${w[0]}">추가</button></div>`).join('')}</div>
+const wgCard = () => getWg() ? `<div class="card"><h2>홈 화면 위젯</h2><div class="wgs">${WIDGETS.map(w => `<div class="wg"><div class="wgp"><img data-wg="${w[0]}" alt="${w[1]} 미리보기"></div><b>${w[1]}</b><small>${w[2]}</small>${w[0] === 'cap' ? `<select class="sel" id="wcap" aria-label="위젯에 보일 한도">${capList().map(([k, n]) => `<option value="${k}" ${k === wcap() ? 'selected' : ''}>${n}</option>`).join('')}</select>` : ''}<button class="btn ghost" data-act="pin" data-v="${w[0]}">추가</button></div>`).join('')}</div>
   <p class="note">‘추가’&#8288;가 안 되면 홈 화면의 빈 곳을 길게 눌러 위젯 → 부자되기에서 고르세요. 위젯 가장자리를 끌어 크기를 바꿀 수 있고, 금액 가리기를 켜면 위젯의 금액도 가려져요.</p></div>` : '';
 async function wgPreviews() {
   const p = getWg(); if (!p) return; pushWidget();
@@ -1251,14 +1321,14 @@ document.addEventListener('click', e => {
   if (nav) { if (!leaveOk(...FORMS)) return; late(); U.view = nav.dataset.view; closeForms(); render(true); scrollTo(0, 0); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const v = b.dataset.v, act = b.dataset.act;
-  const form = { newacc: 'acc', edit: 'acc', newgoal: 'goal', editgoal: 'goal', newtr: 'tr', edittr: 'tr', editbud: 'bud', newsub: 'sub', editsub: 'sub', newcap: 'cap', editcap: 'cap' }[act];
+  const form = { newacc: 'acc', edit: 'acc', newgoal: 'goal', editgoal: 'goal', newtr: 'tr', edittr: 'tr', editbud: 'bud', newsub: 'sub', editsub: 'sub', newcap: 'cap', editcap: 'cap', editlog: 'log' }[act];
   if (form && !leaveOk(form)) return;
   if (act === 'neg') {
     const i = b.parentElement.querySelector('input'); i.value = /^-/.test(i.value) ? i.value.slice(1) : '-' + i.value;
     i.focus(); i.setSelectionRange(i.value.length, i.value.length); i.dispatchEvent(new Event('input', { bubbles: true })); return;
   }
   // 폼을 열어 둔 채 이체일이 지났으면 밀린 이체부터 반영. 직접 고친 칸은 render가 유지하고, 손대지 않은 잔액은 이체 뒤 값이 됨
-  if (/^(save|cancel|del)(acc|tr|goal|bud|sub|cap)$|^(tog|undo)tr$/.test(act)) late();
+  if (/^(save|cancel|del)(acc|tr|goal|bud|sub|cap|log)$|^(tog|undo)tr$/.test(act)) late();
   switch (act) {
     case 'period': U.period = v; break;
     case 'chart': U.chart = v; break;
@@ -1283,6 +1353,28 @@ document.addEventListener('click', e => {
       if (old) Object.assign(old, o); else { U.cap = 'k' + Date.now(); S.caps.push({ id: U.cap, ...o, months: {} }); }
       U.capf = null; save(); toast('저장했어요'); break;
     }
+    case 'golog': case 'inseg':
+      if (!leaveOk(...FORMS)) return; closeForms(); late(); U.view = act === 'golog' ? 'log' : v; if (act === 'golog') U.inYm = ymOf(now);
+      render(true); scrollTo(0, 0); if (act === 'golog') focusLog(); return;
+    case 'logcat': { const h = $('[data-log="c"]'); h.value = v; if (U.log === 'new') { U.logCat = v; h.defaultValue = v; } syncLog(); return; } // 다시 그리지 않아 키보드가 닫히지 않음
+    case 'editlog': U.log = v; break;
+    case 'cancellog': U.log = 'new'; break;
+    case 'dellog': { const x = S.log.find(y => y.id === U.log); if (!x || !confirm(`${mdT(x.d)} ‘${x.m || catOf(x.c).name}’ 지출을 지울까요? 그달 합계에서도 빠져요.`)) return; S.log = S.log.filter(y => y !== x); logAdd(x.c, x.d, -x.a); U.log = 'new'; save(); toast('지웠어요'); break; }
+    case 'savelog': {
+      const g = f => $('[data-log="' + f + '"]').value, o = { d: g('d'), c: g('c'), a: num(g('a')), m: g('m').trim() }, old = S.log.find(x => x.id === U.log);
+      if (o.a <= 0) { toast('금액을 입력해 주세요'); return focusLog(); }
+      if (!isYmd(o.d)) return toast('날짜를 확인해 주세요');
+      if (o.d > dstr(new Date())) return toast('오늘까지의 지출만 적을 수 있어요');
+      if (!catOf(o.c)) return toast('항목을 골라 주세요');
+      if ((mget(o.d.slice(0, 7)).amounts[o.c] || 0) + o.a > MAX) return toast('금액이 너무 커요');
+      let did = [];
+      if (!old) { const ym = o.d.slice(0, 7); S.months[ym] = S.months[ym] || { salary: 0, other: 0, amounts: {} }; did = autoFill(ym); let t = Date.now(); while (S.log.some(x => x.id === 'x' + t)) t++; S.log.push({ id: 'x' + t, ...o }); }
+      logAdd(o.c, o.d, o.a); if (old) { logAdd(old.c, old.d, -old.a); Object.assign(old, o); }
+      resetLog(); U.log = 'new'; U.inYm = o.d.slice(0, 7); save();
+      const c = catOf(o.c), left = (c.budget || 0) - (mget(U.inYm).amounts[o.c] || 0);
+      toast(old ? '저장했어요' : `${c.name}에 적었어요` + (did.length ? `. ${did.join(', ')}도 목록 합계로 채웠어요` : c.budget > 0 && U.inYm === ymOf(now) && !S.hide ? ` · 예산 ${left < 0 ? short(-left) + '원 넘음' : short(left) + '원 남음'}` : '')); break;
+    }
+    case 'logcsv': saveText(`berich-log-${stamp()}.csv`, logCsv(), 'text/csv'); return;
     case 'newsub': U.sub = 'new'; break;
     case 'editsub': U.sub = v; break;
     case 'cancelsub': U.sub = null; break;
@@ -1294,7 +1386,7 @@ document.addEventListener('click', e => {
       const n = syncSubs(() => { const old = S.subs.find(x => x.id === U.sub); if (old) Object.assign(old, o); else S.subs.push({ id: 's' + Date.now(), ...o }); });
       U.sub = null; save(); toast(n ? '저장하고 이번 달 금액도 맞췄어요' : '저장했어요'); break;
     }
-    case 'fillsub': { const m = S.months[U.inYm] || (S.months[U.inYm] = { salary: 0, other: 0, amounts: {} }); m.amounts[v] = subSum(v, U.inYm); save(); break; }
+    case 'fillsub': { const m = S.months[U.inYm] || (S.months[U.inYm] = { salary: 0, other: 0, amounts: {} }); m.amounts[v] = autoSum(v, U.inYm); save(); break; }
     case 'report': case 'back': case 'goset': {
       if (!leaveOk(...FORMS)) return; closeForms(); U.view = { report: 'report', back: 'dash', goset: 'settings' }[act]; if (act === 'report') U.rYear = +v;
       render(true); const c = act === 'goset' && $('#ntf'); scrollTo(0, c ? c.getBoundingClientRect().top + scrollY - 70 : 0); return;
@@ -1367,11 +1459,14 @@ document.addEventListener('click', e => {
     case 'pyears': S.proj.years = +v; save(); break;
     case 'agran': U.aGran = v; break;
     case 'achart': U.aChart = v; break;
-    case 'copyprev': { const pk = shiftYm(U.inYm, -1), p = S.months[pk]; if (!hasNum(pk)) return toast('전월 데이터가 없어요'); if (hasNum(U.inYm) && !confirm(`${ymLabel(U.inYm)}에 이미 입력한 금액을 전월 값으로 덮어쓸까요?`)) return; const old = S.months[U.inYm]; S.months[U.inYm] = { ...JSON.parse(JSON.stringify(p)), fx: undefined, memo: old && old.memo || '' }; toast('전월 값을 복사했어요'); autoFill(U.inYm); save(); break; }
-    case 'clearmonth': if (S.months[U.inYm] && !confirm(`${ymLabel(U.inYm)}에 입력한 내용을 모두 지울까요?`)) return; delete S.months[U.inYm]; save(); break;
+    case 'copyprev': { const pk = shiftYm(U.inYm, -1), p = S.months[pk]; if (!hasNum(pk)) return toast('전월 데이터가 없어요'); if (hasNum(U.inYm) && !confirm(`${ymLabel(U.inYm)}에 이미 입력한 금액을 전월 값으로 덮어쓸까요?`)) return; const old = S.months[U.inYm], m = { ...JSON.parse(JSON.stringify(p)), fx: undefined, memo: old && old.memo || '' }, lg = logOf(pk).length;
+      // 전월에 바로 적은 지출은 빼고, 이 달에 바로 적은 지출은 그대로 더해 둠
+      S.categories.forEach(c => { const was = m.amounts[c.id] || 0, L = logSum(c.id, pk), v = (L ? Math.max(0, was - L) : was) + logSum(c.id, U.inYm); if (v) m.amounts[c.id] = v; else delete m.amounts[c.id]; });
+      S.months[U.inYm] = m; toast(lg ? '바로 적은 지출은 빼고 전월 값을 복사했어요' : '전월 값을 복사했어요'); autoFill(U.inYm); tidyMonth(U.inYm); save(); break; }
+    case 'clearmonth': { const n = logOf(U.inYm).length; if ((S.months[U.inYm] || n) && !confirm(`${ymLabel(U.inYm)}에 입력한 내용을 모두 지울까요?` + (n ? ` 바로 적은 지출 ${n}건도 함께 지워져요.` : ''))) return; delete S.months[U.inYm]; S.log = S.log.filter(x => !x.d.startsWith(U.inYm)); save(); break; }
     case 'addcat': S.categories.push({ id: 'c' + Date.now(), name: '새 항목', type: 'expense', color: '#94a3b8' }); save(); break;
-    case 'delcat': if (!confirm(`‘${S.categories[v].name}’ 항목과 입력된 금액을 삭제할까요?`)) return;
-      { const id = S.categories[v].id; S.categories.splice(v, 1); Object.values(S.months).forEach(m => delete m.amounts[id]); S.subs.forEach(x => { if (x.cat === id) x.cat = ''; }); save(); } break;
+    case 'delcat': { const n = S.log.filter(x => x.c === S.categories[v].id).length; if (!confirm(`‘${S.categories[v].name}’ 항목과 입력된 금액을 삭제할까요?` + (n ? ` 바로 적은 지출 ${n}건도 함께 지워져요.` : ''))) return; }
+      { const id = S.categories[v].id; S.categories.splice(v, 1); Object.values(S.months).forEach(m => delete m.amounts[id]); S.subs.forEach(x => { if (x.cat === id) x.cat = ''; }); S.log = S.log.filter(x => x.c !== id); save(); } break;
     case 'update': return checkUpdate();
     case 'export': saveText(`berich-backup-${stamp()}.json`, JSON.stringify(S, null, 1), 'application/json'); return;
     case 'csv': saveText(`berich-${stamp()}.csv`, toCsv(), 'text/csv'); return;
@@ -1431,6 +1526,7 @@ document.addEventListener('change', e => {
   else if (t.dataset.ntf) { S.ntf.hour = +t.value; save(); render(); }
   else if (t.id === 'pklimit') { t.value = capGet().limit.toLocaleString('ko-KR'); toast('저장됨'); }
   else if (t.dataset.pk) { const v = (capGet().months[t.dataset.pk] || {})[t.dataset.shop]; t.value = v === undefined ? '' : v.toLocaleString('ko-KR'); }
+  else if (t.id === 'wcap') { S.wcap = t.value; save(); wgPreviews(); toast('위젯에 보일 한도를 바꿨어요'); }
   else if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
   else if (t.dataset.cat !== undefined) { const x = t.value.trim() || '항목'; if (!S.categories[t.dataset.cat]) return; S.categories[t.dataset.cat][t.dataset.f] = x; if (t.value !== x) t.value = x; save(); toast('저장됨'); }
   else if (t.id === 'file' && t.files[0]) {
@@ -1438,7 +1534,7 @@ document.addEventListener('change', e => {
       const d = JSON.parse(txt);
       if (!d || !Array.isArray(d.categories) || !d.months || typeof d.months !== 'object' || Array.isArray(d.months)) throw 0;
       const next = norm(d);
-      if ((allKeys().length || S.accounts.length || S.goals.length || S.opening || S.subs.length || [S.perk, ...S.caps].some(c => Object.keys(c.months).length)) && !confirm('지금 데이터를 지우고 백업 내용으로 바꿀까요?')) return;
+      if ((allKeys().length || S.accounts.length || S.goals.length || S.opening || S.subs.length || S.log.length || [S.perk, ...S.caps].some(c => Object.keys(c.months).length)) && !confirm('지금 데이터를 지우고 백업 내용으로 바꿀까요?')) return;
       snap('불러오기 전');
       const old = S; S = next; fixS(); const n = runTransfers();
       if (!save()) { S = old; return toast('저장하지 못해 백업을 불러오지 않았어요'); }
@@ -1454,6 +1550,7 @@ if (applied) toast(`자동이체 ${applied}건을 잔액에 반영했어요`);
 function rollover() {
   if (document.hidden || dstr(new Date()) === dstr(now)) return;
   if (U.view === 'perk' && isTyping()) updatePerk(); // 할인 칸에 적는 중이면 남은 달 계산만 새 날짜로 맞춤
+  const d = $('[data-log="d"]'); if (d && U.log === 'new' && !edited(d)) { d.max = d.defaultValue = dstr(new Date()); d.value = d.defaultValue; } // 금액을 적는 중이어도 날짜는 오늘로
   if (anyForm() || isTyping()) return;
   catchUp();
 }
@@ -1488,6 +1585,8 @@ document.addEventListener('keydown', e => {
   if (!matchMedia('(pointer:fine)').matches) return e.target.blur();
   if (!e.target.list) $(`[data-act=save${f}]`).click();
 });
+// 항목 칩을 눌러도 금액 칸의 키보드가 닫히지 않게 함
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.lc button')) e.preventDefault(); });
 // 눌러서 여는 카드도 키보드로 열 수 있게 함
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('div[role=button]')) { e.preventDefault(); e.target.click(); } });
 if (!NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {

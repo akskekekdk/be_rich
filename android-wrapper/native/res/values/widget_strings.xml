@@ -20,4 +20,10 @@
     <string name="widget_accts_desc">계좌별 잔액 목록</string>
     <string name="widget_quick">빠른 실행</string>
     <string name="widget_quick_desc">입력·계좌·자산 바로 가기</string>
+    <string name="widget_spend">지출 적기</string>
+    <string name="widget_spend_desc">오늘 쓴 돈을 보고 바로 적기</string>
+    <string name="widget_cap">연간 한도</string>
+    <string name="widget_cap_desc">남은 한도를 둥근 그래프로</string>
+    <string name="widget_caps">연간 한도 목록</string>
+    <string name="widget_caps_desc">한도마다 남은 금액과 월평균</string>
 </resources>

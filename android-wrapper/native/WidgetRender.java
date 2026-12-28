@@ -63,6 +63,7 @@ final class WidgetRender {
 
     private void run(String type) {
         if (type.equals("quick")) { quick(); return; }
+        if (type.equals("spend")) { spend(); return; }
         if (data == null) { empty(type, "앱을 한 번 열면", "내용이 표시돼요"); return; }
         switch (type) {
             case "pill": pill(); break;
@@ -73,6 +74,8 @@ final class WidgetRender {
             case "save": save(); break;
             case "events": events(); break;
             case "accts": accounts(); break;
+            case "cap": cap(); break;
+            case "caps": caps(); break;
             default: total();
         }
     }
@@ -293,6 +296,101 @@ final class WidgetRender {
         }
     }
 
+    /* ── 연간 한도 ── */
+    /** {쓴 금액, 남은 금액, 남은 달 월평균(없으면 -1)}. 앱을 안 열고 달이나 해가 바뀌어도 오늘 기준으로 다시 계산 */
+    private double[] capNow(JSONObject k) {
+        int y = Integer.parseInt(today.substring(0, 4)), m = Integer.parseInt(today.substring(5, 7)), n = 0;
+        boolean same = k.optInt("y") == y;
+        double used = same ? k.optDouble("used", 0) : 0, rest = k.optDouble("limit", 0) - used;
+        JSONArray left = k.optJSONArray("left");
+        if (!same) n = 13 - m;
+        else for (int i = 0; left != null && i < left.length(); i++) if (left.optInt(i) >= m) n++;
+        return new double[]{used, rest, n > 0 ? Math.floor(Math.max(0, rest) / n) : -1};
+    }
+
+    private String capDone(JSONObject k, double rest) { return rest < 0 ? "한도 초과" : k.optString("k").equals("pay") ? "다 채웠어요" : "다 썼어요"; }
+
+    private void cap() {
+        JSONArray a = data.optJSONArray("caps");
+        JSONObject k = null;
+        for (int i = 0; a != null && i < a.length(); i++) if (a.optJSONObject(i).optString("id").equals(data.optString("cap"))) k = a.optJSONObject(i);
+        if (k == null) { empty("cap", "앱을 한 번 열면", "한도가 보여요"); return; }
+        double[] v = capNow(k);
+        double limit = k.optDouble("limit", 0), full = Math.max(limit, v[0]);
+        float s = Math.min(w, h) / 2 - 2, cx = w / 2, cy = h / 2, sw = s * .17f, rr = s - sw / 2 - s * .06f, at = -90;
+        c.drawCircle(cx, cy, s, fill(bg));
+        c.drawCircle(cx, cy, s - .5f, stroke(line, 1));
+        c.drawCircle(cx, cy, rr, stroke(bg2, sw));
+        JSONArray p = k.optJSONArray("parts");
+        for (int i = 0; v[0] > 0 && p != null && i < p.length(); i++) {
+            float sweep = (float) (p.optJSONObject(i).optDouble("v", 0) / full * 360);
+            if (sweep <= 0) continue;
+            Paint q = stroke(color(p.optJSONObject(i).optString("c"), acc), sw);
+            q.setStrokeCap(Paint.Cap.BUTT);
+            c.drawArc(new RectF(cx - rr, cy - rr, cx + rr, cy + rr), at, Math.max(1.5f, sweep), false, q);
+            at += sweep;
+        }
+        text(k.optString("n"), cx, cy - s * .24f, s * .17f, s * 1.05f, 1, mut, false);
+        text(shortWon(Math.abs(v[1])), cx, cy + s * .13f, s * .36f, s * 1.2f, 1, v[1] < 0 ? bad : txt, true);
+        text(v[1] <= 0 ? capDone(k, v[1]) : v[2] >= 0 ? "남음 · 월 " + shortWon(v[2]) : "남음", cx, cy + s * .4f, s * .17f, s * 1.15f, 1, v[1] < 0 ? bad : mut, false);
+    }
+
+    private void caps() {
+        card();
+        JSONArray a = data.optJSONArray("caps");
+        if (a == null || a.length() == 0) { center("앱을 한 번 열면 한도가 보여요"); return; }
+        int n = Math.min(a.length(), Math.max(1, (int) ((h - 16) / 38)));
+        float y = h / 2 - n * 19;
+        for (int i = 0; i < n; i++, y += 38) {
+            JSONObject k = a.optJSONObject(i);
+            double[] v = capNow(k);
+            double full = Math.max(k.optDouble("limit", 0), v[0]);
+            float right = w - 18, used = text(v[1] <= 0 ? capDone(k, v[1]) : shortWon(v[1]) + " 남음", right, y + 17, 13, w * .42f, 2, v[1] < 0 ? bad : txt, true);
+            float avg = w >= 230 && v[1] > 0 && v[2] >= 0 ? text("월 " + shortWon(v[2]), right - used - 8, y + 17, 11, w * .24f, 2, mut, false) + 8 : 0;
+            text(k.optString("n"), 18, y + 17, 13, w - 36 - used - avg - 8, 0, txt, false);
+            RectF b = new RectF(18, y + 24, right, y + 31);
+            c.drawRoundRect(b, 3.5f, 3.5f, fill(bg2));
+            JSONArray p = k.optJSONArray("parts");
+            Path clip = new Path();
+            clip.addRoundRect(b, 3.5f, 3.5f, Path.Direction.CW);
+            c.save();
+            c.clipPath(clip);
+            float x = b.left;
+            for (int j = 0; v[0] > 0 && p != null && j < p.length(); j++) {
+                float pw = (float) (p.optJSONObject(j).optDouble("v", 0) / full * b.width());
+                if (pw <= 0) continue;
+                c.drawRect(x, b.top, x + Math.max(1.5f, pw), b.bottom, fill(color(p.optJSONObject(j).optString("c"), acc)));
+                x += pw;
+            }
+            c.restore();
+        }
+    }
+
+    /* ── 지출 적기 ── */
+    private void spend() {
+        JSONObject s = data == null ? null : data.optJSONObject("spend");
+        float ph = Math.min(h - 4, 64), top = (h - ph) / 2, cy = h / 2;
+        RectF r = new RectF(2, top, w - 2, top + ph);
+        c.drawRoundRect(r, ph / 2, ph / 2, fill(bg));
+        c.drawRoundRect(r, ph / 2, ph / 2, stroke(line, 1));
+        boolean wide = w >= 170;
+        float bw = s == null ? w - 14 : wide ? Math.min(150, w * .44f) : ph - 10;
+        RectF b = new RectF(7, top + 5, 7 + bw, top + ph - 5);
+        c.drawRoundRect(b, ph / 2, ph / 2, grad(b.left, b.top, b.right, b.bottom));
+        int col = on(mix(acc, acc2, .4f));
+        boolean label = bw >= 70;
+        float x = label ? b.left + 24 : b.centerX();
+        Paint q = stroke(col, 2.2f);
+        c.drawLine(x - 7, cy, x + 7, cy, q);
+        c.drawLine(x, cy - 7, x, cy + 7, q);
+        if (label) text("지출 적기", x + 14, cy + 5, 14, b.right - x - 24, 0, col, true);
+        if (s == null) return;
+        double day = s.optString("d").equals(today) ? s.optDouble("day", 0) : 0, month = s.optString("ym").equals(today.substring(0, 7)) ? s.optDouble("month", 0) : 0;
+        float right = r.right - ph * .32f, room = right - b.right - 10;
+        text("오늘 " + (w < 230 ? shortWon(day) : won(day)), right, cy - 2, 15, room, 2, txt, true);
+        text("이번 달 " + shortWon(month), right, cy + 15, 11, room, 2, mut, false);
+    }
+
     /* ── 빠른 실행 ── */
     private void quick() {
         float ph = Math.min(h - 4, 64), top = (h - ph) / 2, cy = h / 2;
@@ -323,7 +421,7 @@ final class WidgetRender {
 
     private void empty(String type, String a, String b) {
         float cx = w / 2, cy = h / 2, s = Math.min(w, h) / 2 - 2;
-        boolean small = type.equals("budget") || type.equals("goal") || type.equals("flower");
+        boolean small = type.equals("budget") || type.equals("goal") || type.equals("flower") || type.equals("cap");
         if (type.equals("goal")) c.drawPath(hex(cx, cy, s, s * .28f), fill(bg));
         else if (small) c.drawCircle(cx, cy, s, fill(bg));
         else card();
