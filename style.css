@@ -249,3 +249,12 @@ td.num,th{white-space:nowrap}
 .wgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
 .wg{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:13px}.wg small{color:var(--mut);font-size:11px}.wg .btn{margin-top:auto;min-height:38px;padding:7px}
 .wgp{height:96px;border-radius:14px;background:var(--panel2);display:grid;place-items:center;padding:8px;margin-bottom:4px}.wgp img{max-width:100%;max-height:80px}.wgp img:not([src]){visibility:hidden}
+/* ── 320px보다 좁은 화면(접는 폰 바깥 화면, 화면 확대): 이름표를 위로 올려 금액이 잘리지 않게 함 ── */
+.mt{flex-wrap:wrap}.mt span{white-space:nowrap}.mt b{white-space:nowrap;margin-left:auto}
+@media(max-width:319px){
+  .field{flex-wrap:wrap;row-gap:0;padding:6px 10px}.field label,.field:has([data-in],[data-bud]) label{flex:1 0 100%}
+  .field input:not([type=color]):not([type=date]),.field:has(.neg) input:not([type=color]):not([type=date]),.field [data-in]:not([type=color]):not([type=date]),.field [data-bud]:not([type=color]):not([type=date]),.field:has(.neg) [data-in]:not([type=color]):not([type=date]){flex:1 1 0;width:auto!important;padding:8px 0}
+  .field input[type=color],.field input[type=date],.field .sel{margin-left:auto}
+  .trf{gap:6px}.trf .ava{width:28px;height:28px;font-size:13px;border-radius:9px}.trl b{font-size:11px;letter-spacing:-.3px}
+  .hero .big{font-size:23px}.kpi{padding:12px 10px}.kpi b{font-size:14px}.kpi b.long{font-size:11.5px;letter-spacing:-.4px}
+}
