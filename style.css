@@ -270,6 +270,10 @@ html{scroll-padding:calc(var(--top) + 12px) 0 calc(var(--bot) + 92px)}
 @media(max-width:399px){.cat{grid-template-columns:28px minmax(0,1fr) 108px 30px;gap:6px}.cat input[type=color]{width:28px}.cat .txt{padding-left:8px;padding-right:6px}.cat .sel{padding-left:8px;padding-right:2px}}
 @media(max-width:339px){.cat{grid-template-columns:24px minmax(0,1fr) 98px 28px;gap:4px}.cat input[type=color]{width:24px}.cat .txt,.cat .sel{font-size:14px}}
 @media(max-width:339px){.field label:not(:has(.nm)) small{display:none}}
+/* 이름 옆 안내 글이 들어갈 자리가 없으면 자르지 않고 아래 줄로 내림 */
+.field label:has(small):not(:has(.nm)){flex-wrap:wrap;gap:0 8px}.field label:not(:has(.nm)) small{white-space:normal}
+/* 달을 고르는 칸도 찌그러뜨리지 않고 아래 줄로 내림 */
+.field:has([type=month]){flex-wrap:wrap}.field:has([type=month]) input[type=month]{flex:0 1 max(140px,8.8em);padding:9px 10px;margin-left:auto}
 .hero p b{display:inline-block}
 .plot text{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
 /* 표의 이름 칸은 한글 다섯 자가 들어갈 만큼 남기고, 그래도 넘치면 fit()이 표 전체를 조금 줄임 */
