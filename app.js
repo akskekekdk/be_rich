@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.6';
+const APP_VERSION = '1.7.7';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1314,14 +1314,14 @@ const num = v => { // 소수점 아래는 버리고, 맨 앞의 -만 부호로 �
 };
 const rateOf = v => parseFloat((v.normalize('NFKC').replace(',', '.').match(/-?\d*\.?\d+/) || [0])[0]) || 0; // '연 3.5%'처럼 붙여 넣어도 숫자만 읽음
 const MINUS = '[data-in],#opening,[data-acc="balance"],[data-proj="monthly"]'; // 마이너스에 뜻이 있는 칸
-function moneyInput(el) { // 천 단위 쉼표를 넣으면서 커서 위치를 유지
+function moneyInput(el, e) { // 천 단위 쉼표를 넣으면서 커서 위치를 유지
   const src = el.value.normalize('NFKC'), raw = el.matches(MINUS) ? src : src.replace(/[-−]/g, ''); // 전각 숫자도 받음. 은행 앱에서 복사한 출금(-15,000원)은 금액만 남김
   if (!/\d/.test(raw)) { el.value = /[-−]/.test(raw) ? '-' : ''; return 0; }
   const right = src.slice(el.selectionEnd).replace(/\D/g, '').length, n = num(raw), out = n.toLocaleString('ko-KR');
   if (out === el.value) return n;
   el.value = out;
   let i = out.length; for (let c = 0; i > 0 && c < right; i--) if (/\d/.test(out[i - 1])) c++;
-  if (out[i - 1] === ',') i--;
+  if (out[i - 1] === ',' && !(e && e.inputType === 'deleteContentForward')) i--; // Delete 키로 쉼표를 만나면 쉼표를 넘어가야 다음 숫자가 지워짐
   if (document.activeElement === el) el.setSelectionRange(i, i);
   return n;
 }
@@ -1502,19 +1502,19 @@ document.addEventListener('input', e => {
   const pf = e.target.dataset.proj;
   if (pf) {
     if (pf === 'rate') S.proj.rate = Math.max(0, Math.min(30, rateOf(e.target.value)));
-    else { const n = moneyInput(e.target); S.proj[pf] = pf === 'add' ? Math.max(0, n) : /\d/.test(e.target.value) ? n : null; }
+    else { const n = moneyInput(e.target, e); S.proj[pf] = pf === 'add' ? Math.max(0, n) : /\d/.test(e.target.value) ? n : null; }
     save();
     const old = $('#projout [data-plot]'); if (old) PLOTS.length = +old.dataset.plot; // 예측 그래프는 늘 마지막에 그려지므로 그 자리에 다시 넣음
     $('#projout').innerHTML = projOut(); fit(); return;
   }
   if (e.target.dataset.cat !== undefined && e.target.dataset.f === 'name') { const c = S.categories[e.target.dataset.cat]; if (c) { c.name = e.target.value.trim() || '항목'; save(); } return; } // 칸을 벗어나기 전에 앱이 꺼져도 남게 함
-  if (e.target.id === 'opening') { S.opening = moneyInput(e.target); save(); return; } // ±로 바꾼 값은 change가 오지 않으므로 바로 저장
-  if (e.target.dataset.money !== undefined) { moneyInput(e.target); return; }
+  if (e.target.id === 'opening') { S.opening = moneyInput(e.target, e); save(); return; } // ±로 바꾼 값은 change가 오지 않으므로 바로 저장
+  if (e.target.dataset.money !== undefined) { moneyInput(e.target, e); return; }
   if (e.target.id === 'pklimit') { // 비우면 기본 한도로. 직접 만든 한도는 기본값이 없으므로 그대로 둠
-    const c = capGet(), n = Math.max(0, moneyInput(e.target)); c.box.limit = n || (c.id === 'perk' ? PERK_LIMIT : (CAP_DEF().find(x => x.id === c.id) || c.box).limit); save(); updatePerk(); return; }
+    const c = capGet(), n = Math.max(0, moneyInput(e.target, e)); c.box.limit = n || (c.id === 'perk' ? PERK_LIMIT : (CAP_DEF().find(x => x.id === c.id) || c.box).limit); save(); updatePerk(); return; }
   const pk = e.target.dataset.pk;
   if (pk) { // 0을 적은 달은 '안 쓴 달', 빈칸은 '아직 안 적은 달'
-    const P = capGet().months, n = Math.max(0, moneyInput(e.target)), m = P[pk] || (P[pk] = {});
+    const P = capGet().months, n = Math.max(0, moneyInput(e.target, e)), m = P[pk] || (P[pk] = {});
     if (/\d/.test(e.target.value)) m[e.target.dataset.shop] = n; else delete m[e.target.dataset.shop];
     if (!Object.keys(m).length) delete P[pk];
     save(); updatePerk(pk); return;
@@ -1524,7 +1524,7 @@ document.addEventListener('input', e => {
   if (th) { S.theme[th] = e.target.value; applyTheme(); return; }
   if (e.target.id === 'memo') { const m = S.months[U.inYm] || (S.months[U.inYm] = { salary: 0, other: 0, amounts: {} }); m.memo = e.target.value; tidyMonth(U.inYm); save(); return; }
   const k = e.target.dataset.in; if (!k) return;
-  const val = moneyInput(e.target);
+  const val = moneyInput(e.target, e);
   const m = S.months[U.inYm] || (S.months[U.inYm] = { salary: 0, other: 0, amounts: {} });
   if (k === 'salary' || k === 'other') m[k] = val; else m.amounts[k] = val;
   if (val) autoFill(U.inYm, k);
