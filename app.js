@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -120,6 +120,7 @@ const UNALLOC = { id: '_un', name: '미배정', color: '#74829c' };
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
 function short(n) {
   const a = Math.abs(n), s = n < 0 ? '-' : '';
+  if (a >= 1e16) return s + Math.round(a / 1e12).toLocaleString('ko-KR') + '조';
   if (a >= 9.9995e11) return s + (a / 1e12).toFixed(a >= 9.95e12 ? 0 : 1).replace(/\.0$/, '') + '조';
   if (a >= 99995000) return s + (a / 1e8).toFixed(a >= 9.95e8 ? 0 : 1).replace(/\.0$/, '') + '억';
   if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString('ko-KR') + '만';
@@ -224,7 +225,7 @@ function seriesChart(labels, series, mode, ref) {
       g += `<polyline points="${s.values.map((v, i) => `${X(i)},${Y(v || 0)}`).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(n - 1)}" cy="${Y(s.values[n - 1] || 0)}" r="4" fill="${s.color}" style="stroke:var(--panel)" stroke-width="2"/>`;
     });
   }
-  if (ref) g += `<line x1="${L}" x2="${W - R}" y1="${Y(ref.value)}" y2="${Y(ref.value)}" style="stroke:var(--mut)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${L + 4}" y="${Y(ref.value) - 6}">목표 ${esc(ref.name.length > 12 ? ref.name.slice(0, 11) + '…' : ref.name)} <tspan class="amt">${short(ref.value)}</tspan></text>`;
+  if (ref) g += `<line x1="${L}" x2="${W - R}" y1="${Y(ref.value)}" y2="${Y(ref.value)}" style="stroke:var(--mut)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${L + 4}" y="${Y(ref.value) - 6}">목표 ${esc([...ref.name].length > 12 ? [...ref.name].slice(0, 11).join('') + '…' : ref.name)} <tspan class="amt">${short(ref.value)}</tspan></text>`;
   const id = PLOTS.push({ labels, series, L, band, n, W, X, total: mode !== 'line' }) - 1;
   const legend = series.length > 1 ? `<div class="legrow">${series.map(s => `<div class="lg"><i style="background:${s.color}"></i><span>${esc(s.name)}</span></div>`).join('')}</div>` : '';
   const table = `<details class="tbl"><summary>표로 보기</summary><div><table><tr><th>기간</th>${series.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr>${labels.map((l, i) => `<tr><td>${esc(l)}</td>${series.map(s => `<td class="num amt">${short(s.values[i] || 0)}</td>`).join('')}</tr>`).reverse().join('')}</table></div></details>`;
@@ -410,23 +411,28 @@ function span(a, b) { // 두 날짜 사이의 꽉 찬 개월 수와 남는 일�
   let m = (y2 - y1) * 12 + m2 - m1; if (at(m) > b) m--;
   return { m, d: Math.round((new Date(b + 'T00:00:00') - new Date(at(m) + 'T00:00:00')) / 864e5) };
 }
-// 매달 들어오는 돈: 이 계좌로 오는 자동이체가 있으면 그 금액, 없으면 월 납입액
-const monthlyIn = x => S.transfers.filter(t => t.on && !trEnded(t) && t.to === x.id).reduce((s, t) => s + t.amount, 0) || x.monthly || 0;
 // 만기 예상: 예금은 원금 전체, 적금은 납입한 달마다 남은 기간만큼 이자가 붙음
 function matInfo(x) {
   if (!isDep(x) || !x.maturity || !(x.rate > 0)) return null;
   const today = dstr(now), from = x.start && x.start < x.maturity ? x.start : today; if (from >= x.maturity) return null;
   const r = x.rate / 100, { m: N, d } = span(from, x.maturity), done = x.maturity <= today;
   const grow = (p, m, days) => x.comp === 'm' ? p * (Math.pow(1 + r / 12, m) * (1 + r * days / 365) - 1) : p * r * (m / 12 + days / 365);
-  let principal = x.balance, interest = 0; const M = x.kind === 'saving' && !done ? monthlyIn(x) : 0;
+  let principal = x.balance, interest = 0, M = 0;
   if (x.kind === 'deposit') interest = grow(principal, N, d);
   else {
     // 지금 잔액은 가입일부터 매달 고르게 넣은 것으로 봄. 가입일이 없으면 오늘 한 번에 넣은 것으로 계산
     const k = x.start ? Math.min(Math.max(N, 1), done ? Math.max(N, 1) : x.start > today ? 0 : span(x.start, today).m + 1) : 0;
     if (k) for (let i = 0; i < k; i++) interest += grow(x.balance / k, N - i, d); else interest = grow(x.balance, N, d);
-    for (let i = x.start ? k : 1; i < N; i++) { principal += M; interest += grow(M, N - i, d); }
+    // 앞으로 넣을 돈: 이 계좌로 오는 자동이체가 있으면 만기 전 실제 이체일마다, 없으면 월 납입액을 매달
+    const T = done ? [] : S.transfers.filter(t => t.on && !trEnded(t) && t.to === x.id);
+    T.forEach(t => {
+      let any = 0;
+      for (let q = t.next; q < x.maturity && !(t.end && q.slice(0, 7) > t.end); q = nextDate(t.day, q)) { const g = span(q, x.maturity); principal += t.amount; interest += grow(t.amount, g.m, g.d); any = t.amount; }
+      M += any;
+    });
+    if (!T.length && !done && x.monthly) { M = x.monthly; for (let i = x.start ? k : 1; i < N; i++) { principal += M; interest += grow(M, N - i, d); } }
   }
-  interest = Math.max(0, Math.floor(interest)); const tax = Math.floor(interest * (TAXES.find(t => t[0] === (x.tax || 'n')) || TAXES[0])[2]);
+  principal = Math.min(SAFE, principal); interest = Math.max(0, Math.min(SAFE - Math.max(0, principal), Math.floor(interest))); const tax = Math.floor(interest * (TAXES.find(t => t[0] === (x.tax || 'n')) || TAXES[0])[2]);
   const all = daysBetween(from, x.maturity), p = x.start ? Math.max(0, Math.min(100, daysBetween(from, today) / all * 100)) : null;
   return { principal, interest, tax, total: principal + interest - tax, p, done, M };
 }
@@ -451,6 +457,7 @@ function nextDate(day, after) { // after 다음에 오는 이체일. 짧은 달�
   let [y, m] = after.split('-').map(Number);
   for (; ; m++) { const last = new Date(y, m, 0).getDate(), s = dstr(new Date(y, m - 1, Math.min(day, last))); if (s > after) return s; }
 }
+const ini = x => [...(x.bank || x.name || '?')][0]; // 이모지도 깨지지 않게 첫 글자만
 const accOf = id => S.accounts.find(x => x.id === id);
 const accName = id => { const x = accOf(id); return id === 'ext' ? '앱 밖' : x ? (`${x.bank} ${x.name}`).trim() : '삭제된 계좌'; };
 const dayT = d => d >= 31 ? '말일' : d + '일';
@@ -480,7 +487,7 @@ function runTransfers() { // 지난 이체일을 날짜 순서대로 빠짐없�
   if (n) { S.tlog = S.tlog.slice(0, 100); save(); }
   return n;
 }
-const ava = id => { const x = accOf(id); return `<i class="ava" style="background:${x ? x.color : UNALLOC.color}">${x ? esc((x.bank || x.name || '?').slice(0, 1)) : '↗'}</i>`; };
+const ava = id => { const x = accOf(id); return `<i class="ava" style="background:${x ? x.color : UNALLOC.color}">${x ? esc(ini(x)) : '↗'}</i>`; };
 function trForm() {
   const t = U.tr === 'new' ? { from: S.accounts[0].id, to: S.accounts[1] ? S.accounts[1].id : 'ext', amount: 0, day: 25, end: '' } : S.transfers.find(x => x.id === U.tr);
   if (!t) return '';
@@ -530,7 +537,7 @@ function viewAcct() {
   }
   const list = [...A].sort((p, q) => q.balance - p.balance).map(x => {
     const k = kindOf(x.kind), gain = x.cost > 0 && isInv(x) ? x.balance - x.cost : null, bits = [x.rate ? `연 ${x.rate}%` : '', x.monthly ? `월 ${amt(x.monthly)}` : '', x.maturity ? `만기 ${x.maturity} (${dday(x.maturity)})` : '', esc(x.memo || '')].filter(Boolean).join(' · ');
-    return `<div class="acc" role="button" tabindex="0" data-act="edit" data-v="${x.id}"><i style="background:${x.color}">${esc((x.bank || x.name || '?').slice(0, 1))}</i><div class="ai"><b>${esc(x.bank || '-')} <span style="font-weight:500">${esc(x.name)}</span></b><small>${k[1]}${bits ? ' · ' + bits : ''}</small></div><div class="num ab"><span class="amt">${won(x.balance)}</span><small>${gain === null ? pctS(pct(x.balance, tot)) : `<span class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '▲' : '▼'} ${pctS(Math.abs(gain) / x.cost * 100)}</span>`}</small></div></div>`;
+    return `<div class="acc" role="button" tabindex="0" data-act="edit" data-v="${x.id}"><i style="background:${x.color}">${esc(ini(x))}</i><div class="ai"><b>${esc(x.bank || '-')} <span style="font-weight:500">${esc(x.name)}</span></b><small>${k[1]}${bits ? ' · ' + bits : ''}</small></div><div class="num ab"><span class="amt">${won(x.balance)}</span><small>${gain === null ? pctS(pct(x.balance, tot)) : `<span class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '▲' : '▼'} ${pctS(Math.abs(gain) / x.cost * 100)}</span>`}</small></div></div>`;
   }).join('');
   return `
   ${hero('내 계좌 총 잔액', tot, `계좌 ${A.length}개 · 월 납입 ${amt(A.reduce((s, x) => s + (x.monthly || 0), 0))}${cost ? ` · 투자 수익 <b class="${val >= cost ? 'up' : 'down'}">${val >= cost ? '▲' : '▼'} <span class="amt">${short(Math.abs(val - cost))}</span> (${pctS(Math.abs(val - cost) / cost * 100)})</b>` : ''}`)}
@@ -668,7 +675,7 @@ function projOut() {
   return `<div class="pj"><div><small>${p.years}년 뒤 지금대로</small><b class="num amt">${short(A[n])}원</b><em>이 중 수익 <span class="amt">${short(gain)}원</span></em></div>
     ${p.add ? `<div class="hi"><small>월 <span class="amt">${short(p.add)}원</span> 더 모으면</small><b class="num amt">${short(B[n])}원</b><em class="up">▲ <span class="amt">${short(B[n] - A[n])}원</span></em></div>` : ''}</div>
     <div class="chart">${seriesChart(ys.map(y => y0 + y + ''), series, 'line', goals[0] && { name: goals[0].name, value: goals[0].target })}</div>
-    <table class="pjt"><tr><th>${goals.length ? '목표' : '금액'}</th><th>지금대로</th>${p.add ? '<th>더 모으면</th>' : ''}</tr>${marks.map(([name, t]) => { const a = hit(A, t), b = hit(B, t); return `<tr><td>${esc(name)}</td><td>${when(a)}</td>${p.add ? `<td>${when(b)}${a !== null && b !== null && a > b ? `<br><small class="up">${a - b >= 12 ? Math.floor((a - b) / 12) + '년 ' : ''}${(a - b) % 12 ? (a - b) % 12 + '개월 ' : ''}빨라요</small>` : ''}</td>` : ''}</tr>`; }).join('')}</table>`;
+    ${marks.length ? `<table class="pjt"><tr><th>${goals.length ? '목표' : '금액'}</th><th>지금대로</th>${p.add ? '<th>더 모으면</th>' : ''}</tr>${marks.map(([name, t]) => { const a = hit(A, t), b = hit(B, t); return `<tr><td>${esc(name)}</td><td>${when(a)}</td>${p.add ? `<td>${when(b)}${a !== null && b !== null && a > b ? `<br><small class="up">${a - b >= 12 ? Math.floor((a - b) / 12) + '년 ' : ''}${(a - b) % 12 ? (a - b) % 12 + '개월 ' : ''}빨라요</small>` : ''}</td>` : ''}</tr>`; }).join('')}</table>` : ''}`;
 }
 function projCard() {
   const p = S.proj, f = n => n ? n.toLocaleString('ko-KR') : '';
@@ -921,7 +928,7 @@ function widgetData() {
     trend, mix: top, save: Array.from({ length: 6 }, (_, i) => { const k = shiftYm(cur, i - 5); return { m: +k.slice(5) + '월', v: Math.round(agg([k]).assets) }; }),
     budget: ex.length ? { ym: cur, limit: ex.reduce((s, c) => s + c.budget, 0), used: ex.reduce((s, c) => s + m.by[c.id], 0) } : null,
     goal: pick ? { n: pick.g.name, p: Math.floor(pick.i.p * 10) / 10, cur: Math.round(pick.i.cur), target: pick.g.target } : null,
-    events: upcoming(120), accts: [...S.accounts].sort((a, b) => b.balance - a.balance).slice(0, 10).map(x => ({ n: accName(x.id), b: (x.bank || x.name || '?').slice(0, 1), c: x.color, v: x.balance })) };
+    events: upcoming(120), accts: [...S.accounts].sort((a, b) => b.balance - a.balance).slice(0, 10).map(x => ({ n: accName(x.id), b: ini(x), c: x.color, v: x.balance })) };
 }
 let wgSent = '', wgTimer = 0;
 function pushWidget() {
@@ -1031,6 +1038,7 @@ document.addEventListener('click', e => {
       const g = f => $('[data-acc="' + f + '"]').value, bal = num(g('balance'));
       if (!g('bank').trim() && !g('name').trim()) return toast('은행이나 상품명을 입력해 주세요');
       const o = { bank: g('bank').trim(), name: g('name').trim(), kind: g('kind'), balance: bal, cost: Math.max(0, num(g('cost'))), rate: Math.max(0, Math.min(999, parseFloat(g('rate').replace(',', '.')) || 0)), monthly: Math.max(0, num(g('monthly'))), start: g('start'), maturity: g('maturity'), comp: g('comp'), tax: g('tax'), memo: g('memo').trim(), color: g('color') };
+      if ([o.start, o.maturity].some(v => v && !isYmd(v))) return toast('날짜의 연도를 확인해 주세요 (2099년까지)');
       if (isDep(o) && o.start && o.maturity && o.maturity <= o.start) return toast('만기일이 가입일보다 빨라요');
       let ac; if (U.edit === 'new') { ac = { id: 'a' + Date.now(), hist: {}, ...o }; S.accounts.push(ac); } else { ac = S.accounts.find(y => y.id === U.edit); Object.assign(ac, o); }
       ac.hist = ac.hist || {}; ac.hist[ymOf(new Date())] = bal; U.edit = null; save(); toast('저장했어요'); break;
@@ -1084,6 +1092,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.acc === 'kind') { const c = $('[data-acc="color"]'); if (c) c.value = kindOf(t.value)[2]; syncAcc(); }
+  else if (t.dataset.proj) { const v = S.proj[t.dataset.proj]; t.value = t.dataset.proj === 'monthly' ? (v === null ? '' : v.toLocaleString('ko-KR')) : v ? v.toLocaleString('ko-KR', { maximumFractionDigits: 10 }) : ''; } // 칸에도 계산에 쓰는 값을 보여 줌
   else if (t.dataset.theme) { save(); render(); }
   else if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
   else if (t.dataset.cat !== undefined) { const x = t.value.trim() || '항목'; if (!S.categories[t.dataset.cat]) return; S.categories[t.dataset.cat][t.dataset.f] = x; if (t.value !== x) t.value = x; save(); toast('저장됨'); }
