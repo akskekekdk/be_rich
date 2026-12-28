@@ -273,3 +273,13 @@ html{scroll-padding:calc(var(--top) + 12px) 0 calc(var(--bot) + 92px)}
 /* 표의 이름 칸은 한글 다섯 자가 들어갈 만큼 남기고, 그래도 넘치면 fit()이 표 전체를 조금 줄임 */
 .card table:not(.tbl table) td:first-child{min-width:6.7em}.card table.tight td:first-child{min-width:0}
 .acc{flex-wrap:wrap}.acc .ai{flex:1 1 5.4em}.acc .ab{margin-left:auto}
+/* ── 임직원 할인 한도 ── */
+:root{--rest:color-mix(in srgb,var(--mut) 28%,var(--panel))}
+.pk{display:grid;grid-template-columns:2.15em minmax(0,1fr) minmax(0,1fr) 3.7em;gap:6px;align-items:center;padding:3px 0;font-size:14px}
+.pk>span{white-space:nowrap}.pk input{width:100%;min-width:0;text-align:right;padding:9px 7px;font-size:16px;font-variant-numeric:tabular-nums}.pk input:focus{border-color:var(--acc)}
+.pk b{text-align:right;font-size:12px;white-space:nowrap}.pk.now>span{color:var(--acc-ink);font-weight:700}
+.pk.hd{color:var(--mut)}.pk.hd span,.pk.hd b{font-size:12px}.pk.hd span{text-align:right;padding-right:8px}.pk.hd i{display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:5px}.pk.hd b{font-weight:500}
+.pk.ft{border-top:1px solid var(--line);margin-top:6px;padding-top:10px}.pk.ft b{padding-right:8px;font-size:13px}.pk.ft b:last-child,.pk.hd b{padding-right:0;font-size:12px}
+.hide .pk input:not(:focus){filter:blur(8px)}
+.slim .pk{grid-template-columns:2.15em minmax(0,1fr) minmax(0,1fr)}.slim .pk>b:last-child{display:none}
+@media(max-width:359px){.pk{grid-template-columns:2.15em minmax(0,1fr) minmax(0,1fr)}.pk>b:last-child{display:none}}

@@ -1,0 +1,120 @@
+const {chromium}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path');
+const root=process.argv[2];
+const srv=http.createServer((q,r)=>{let p=path.join(root,decodeURI(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,b)=>{if(e){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':{'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'}[path.extname(p)]||'image/png'});r.end(b)})}).listen(0);
+const cats=[{id:'saving',name:'저축',type:'asset',color:'#3987e5'},{id:'stock',name:'주식',type:'asset',color:'#d95926'},{id:'fixed',name:'고정비',type:'expense',color:'#199e70',budget:100000}];
+const acc=(id,o={})=>({id,bank:'은행'+id,name:'통장'+id,kind:'checking',balance:1000000,rate:0,monthly:0,maturity:'',memo:'',color:'#3987e5',hist:{'2026-01':1000000},...o});
+const base=o=>({opening:0,categories:cats,accounts:[],months:{},goals:[],transfers:[],tlog:[],pv:2,...o});
+let b,ok=0,bad=0;
+const qs=[];const Q=f=>qs.push(f);
+async function T(name,data,at,fn,opt={}){
+  const ctx=await b.newContext({viewport:{width:390,height:844},timezoneId:'Asia/Seoul',serviceWorkers:'block',...opt});const p=await ctx.newPage();p.setDefaultTimeout(2500);const errs=[];p.on('pageerror',e=>errs.push(e.message));p.dlg=[];p.answer=true;p.on('dialog',d=>{p.dlg.push(d.message());p.answer?d.accept():d.dismiss()});
+  await p.clock.install({time:new Date(at+'T10:00:00+09:00')});
+  await p.addInitScript(d=>{if(!sessionStorage.i){sessionStorage.i=1;if(d!==null)localStorage.setItem('berich.v1',d)}},typeof data==='string'||data===null?data:JSON.stringify(data));
+  let r;try{await p.goto('http://localhost:'+srv.address().port+'/');r=await fn(p)}catch(e){r='예외 '+e.message.split('\n')[0]}
+  if(errs.length)r=(r===true?'':r+' ')+'JS오류:'+errs[0];
+  r===true?ok++:bad++;console.log(r===true?'PASS':'FAIL',name,r===true?'':'→ '+r);await ctx.close()}
+const st=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('berich.v1')));
+const nav=(p,v)=>p.click(`#nav [data-view=${v}]`), act=(p,a,v)=>p.click(`[data-act="${a}"]`+(v!==undefined?`[data-v="${v}"]`:''));
+const eq=(a,e)=>JSON.stringify(a)===JSON.stringify(e)||`${JSON.stringify(a)} (기대 ${JSON.stringify(e)})`;
+const tr=o=>({id:'t1',from:'A',to:'B',amount:100000,day:25,end:'',on:true,next:'2026-02-25',...o});
+
+const nets=async p=>{const o=[];for(const v of ['dash','assets','acct']){await nav(p,v);o.push(+await p.getAttribute('[data-n]','data-n'))}return o};
+const sum=s=>s.accounts.reduce((a,x)=>a+x.balance,0);
+// 불변식: 세 화면 총액=잔액 합, 최신 월 기록=잔액, 자산 표 마지막 줄 합=총액, 이상값 없음
+const inv=async p=>{const s=await st(p),t=sum(s),n=await nets(p);if(n.some(x=>x!==t))return '총액 '+n+' vs '+t;
+ for(const x of s.accounts){const k=Object.keys(x.hist).sort().pop();if(x.hist[k]!==x.balance)return `${x.id} 기록 ${x.hist[k]}≠${x.balance}`}
+ await nav(p,'assets');for(const g of ['month','year']){await act(p,'agran',g);await act(p,'range','0');const r=await p.evaluate(()=>{const a=assetSeries();return a.series.reduce((s,x)=>s+x.values.at(-1),0)});if(r!==t)return g+' 그래프 '+r+' vs '+t;if(/NaN|undefined|Infinity/.test(await p.innerHTML('#main')))return '이상값'}
+ return true};
+const all=async(...f)=>{for(const x of f){const r=await x();if(r!==true)return r}return true};
+const undoAll=async(p,pick=()=>0)=>{await nav(p,'acct');await p.click('.tbl summary');for(let i=0;i<150;i++){const n=await p.locator('[data-act=undotr]').count();if(!n)break;await p.locator('[data-act=undotr]').nth(pick(n,i)).click()}};
+
+const imp=async(p,d,raw)=>{await nav(p,'settings');await p.setInputFiles('#file',{name:'b.json',mimeType:'application/json',buffer:Buffer.from(raw||JSON.stringify(d))});await p.waitForTimeout(150)};
+const dl=async(p,a)=>{await nav(p,'settings');const [d]=await Promise.all([p.waitForEvent('download'),act(p,a)]);return [d.suggestedFilename(),fs.readFileSync(await d.path(),'utf8')]};
+const clean=async p=>{for(const v of ['dash','input','acct','assets','settings']){await nav(p,v);const t=await p.innerText('#main');if(/NaN|undefined|Infinity|∞|Invalid|\[object/.test(t))return v+' 이상값: '+t.match(/.{0,25}(NaN|undefined|Infinity|∞|Invalid|\[object).{0,10}/)[0]}return true};
+const csv=t=>{const R=[];let r=[],c='',q=false;t=t.replace(/^\ufeff/,'');for(let i=0;i<t.length;i++){const x=t[i];if(q){if(x==='"'){if(t[i+1]==='"'){c+=x;i++}else q=false}else c+=x}else if(x==='"')q=true;else if(x===','){r.push(c);c=''}else if(x==='\n'){r.push(c.replace(/\r$/,''));R.push(r);r=[];c=''}else if(x!=='\r')c+=x}r.push(c);R.push(r);return R};
+const rich=()=>structuredClone(base({opening:12345,hide:false,netSrc:'calc',theme:{mode:'light',acc:'#fb7185',acc2:'#fbbf24',pad:10},categories:cats.concat({id:'c9',name:'a"b,c\n<i>',type:'expense',color:'#123456'}),accounts:[acc('A',{memo:'메모"x"',hist:{'2026-01':1000000}}),acc('B',{kind:'invest',cost:5,balance:-7,hist:{'2026-01':-7},maturity:'2027-02-28',rate:3.5})],transfers:[tr({next:'2026-02-25',last:'2026-01-25'})],tlog:[{id:'l1',tid:'t1',date:'2026-01-25',from:'A',to:'B',amount:5,cf:0,ct:5}],goals:[{id:'g1',name:'집 & <차>',target:1e9,due:'2030-01',src:'B'}],months:{'2025-12':{salary:3e6,other:5,amounts:{saving:-1000,c9:77},memo:'줄1\n줄2 "인용", 쉼표'},'2026-01':{salary:1,other:0,amounts:{},memo:'=1+1'}}}));
+const srt=o=>Array.isArray(o)?o.map(srt):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,srt(o[k])])):o;
+
+const fuzz=(seed,n)=>{ // 페이지 안에서 실행
+ let r=seed;const R=k=>{r=(r*1103515245+12345)&0x7fffffff;return Math.floor(r/0x7fffffff*k)},P=a=>a[R(a.length)];window.confirm=()=>R(4)>0;window.alert=()=>{};
+ const vals=['','0','-','-5000','1,234.56','999999999999999999','300000','50000','1000000','abc','12','한글 이름','<b>x</b>'],skip=['update','export','csv','import'];const log=[];
+ const chk=()=>{const m=document.querySelector('#main'),t=m.innerText;if(/NaN|undefined|Infinity|∞|\[object/.test(t)||/NaN|undefined|Infinity/.test([...m.querySelectorAll('svg')].map(x=>x.outerHTML).join('')))return '이상값';
+  if(!m.children.length)return '빈 화면';const ds=dstr(new Date());
+  if(S.accounts.length&&S.netSrc!=='calc'&&netNow()!==S.accounts.reduce((a,x)=>a+x.balance,0))return '총액';
+  for(const x of S.accounts){if(!Number.isFinite(x.balance)||!Number.isFinite(x.cost||0))return '잔액 숫자';const k=Object.keys(x.hist).sort().pop();if(x.hist[k]!==x.balance)return '기록≠잔액 '+JSON.stringify(x)}
+  for(const t of S.transfers){if(t.from===t.to||!(t.amount>0)||(t.on&&!trEnded(t)&&t.next<=ds&&dstr(now)===ds))return '이체 '+JSON.stringify(t);for(const i of [t.from,t.to])if(i!=='ext'&&!accOf(i))return '없는 계좌 이체'}
+  for(const g of S.goals)if(!['net','acct'].includes(g.src)&&!accOf(g.src))return '목표 기준';
+  const a=assetSeries(),l=a.series.reduce((q,x)=>q+x.values.at(-1),0);if(Math.abs(l-netNow())>1e-3)return `자산그래프 ${l}≠${netNow()}`;
+  if(localStorage.getItem(KEY)&&!log.at(-1).startsWith('theme')){const d=JSON.parse(localStorage.getItem(KEY));const q=o=>{o=norm(JSON.parse(JSON.stringify(o)));delete o.theme;return JSON.stringify(o)};if(q(d)!==q(S))return '저장≠메모리'}
+  const c=o=>Array.isArray(o)?o.map(c):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().filter(k=>o[k]!==undefined).map(k=>[k,c(o[k])])):o;
+  const s1=c(S),s2=c(norm(JSON.parse(JSON.stringify(S))));for(const k of Object.keys(s1)){if(k==='months')for(const z of [s1,s2])for(const q in z.months)if(!z.months[q].memo)delete z.months[q].memo;
+   if(k==='accounts')for(const q of [...s1.accounts,...s2.accounts])for(const f of ['cost','rate','monthly'])q[f]=q[f]||0;if(k==='categories')for(const q of [...s1[k],...s2[k]])q.budget=q.budget||0;if(k==='tlog')for(const q of [...s1[k],...s2[k]])q.tid=q.tid||'';if(JSON.stringify(c(s1[k]))!==JSON.stringify(c(s2[k])))return `새로고침 후 달라짐 ${k}: ${JSON.stringify(s1[k]).slice(0,300)} // ${JSON.stringify(s2[k]).slice(0,300)}`}
+  return ''};
+ for(let i=0;i<n;i++){let a='';try{const z=R(10);
+   if(z<2){const b=P([...document.querySelectorAll('#nav button')]);a='nav '+b.dataset.view;b.click()}
+   else if(z<5){const e=[...document.querySelectorAll('#main input:not([type=file]),#main select,#main textarea')];if(e.length){const x=P(e);let v=P(vals);if(x.tagName==='SELECT')v=P([...x.options]).value;else if(x.type==='color')v='#12ab'+(10+R(80));else if(x.type==='month')v=P(['','2026-01','2027-03','2030-12']);else if(x.type==='date')v=P(['','2026-03-01','2028-02-29']);else if(x.type==='range')v=R(64)+'';a=(x.dataset.theme?'theme ':'입력 ')+JSON.stringify(x.dataset)+'='+v;x.focus();x.value=v;x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}))}else a='-'}
+   else{const save=[...document.querySelectorAll('#main [data-act^=save]')];const e=save.length&&R(3)===0?save:[...document.querySelectorAll('#main [data-act]')].filter(x=>!skip.includes(x.dataset.act)&&!(x.dataset.act==='reset'&&R(10))&&!(x.dataset.act.startsWith('del')&&R(3)));if(e.length){const x=P(e);a='클릭 '+x.dataset.act+' '+(x.dataset.v||'');x.click()}else a='-'}
+  }catch(e){log.push(a);return {e:'JS '+e.message,log:log.slice(-8)}}
+  log.push(a);const e=window.__err||chk();if(e)return {e,i,log:log.slice(-8)}}
+ return {ok:S.tlog.length+'/'+S.accounts.length+'/'+S.transfers.length}};
+const seedD=()=>base({accounts:[acc('A'),acc('B',{kind:'invest',cost:500000}),acc('C',{balance:0,hist:{'2026-01':0}})],transfers:[tr(),tr({id:'t2',from:'ext',to:'A',day:31,next:'2026-02-28',amount:2e6}),tr({id:'t3',from:'B',to:'C',day:1,next:'2026-02-01'})],goals:[{id:'g1',name:'집',target:1e8,due:'2028-01',src:'B'}],months:{'2025-11':{salary:3e6,other:0,amounts:{saving:5e5}},'2026-01':{salary:3e6,other:0,amounts:{saving:5e5,fixed:2e5}}}});
+(async()=>{b=await chromium.launch();
+const nat=(o)=>async p=>{let calls=0;await p.route('**/releases/latest',r=>r.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify({tag_name:o.v||'v99.0.0'})}));await p.addInitScript(o=>{window.calls=0;window.Capacitor={isNativePlatform:()=>true,Plugins:{ApkInstaller:{addListener:async(n,f)=>{window.prog=f;return{remove(){window.removed=1}}},install:()=>{window.calls++;return new Promise((a,b)=>{window.done=a;window.fail=m=>b(new Error(m))})},saveText:async x=>{window.saved=x;if(o.sf)throw new Error('disk');return{shared:false}}}}}},o);await p.reload();await nav(p,'settings')};
+
+
+
+const wnat=async(p,o={})=>{await p.addInitScript(o=>{window.sent=[];window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:()=>true,Plugins:{ApkInstaller:{},BerichWidget:{sync:async x=>{sent.push(JSON.parse(x.json))},preview:async()=>({png:''}),pin:async()=>({ok:true}),addListener(){},launchView:async()=>({view:''})}}}},o);await p.reload();await p.waitForTimeout(100)};
+
+const go=async(p,d)=>{await p.clock.setFixedTime(new Date(d+'T10:00:00+09:00'));await p.reload()};
+const W=n=>Math.round(n).toLocaleString('ko-KR')+'원',P1=v=>Math.round(v*10)/10+'%';
+const rng=s=>k=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)%k};
+const YM=(y,m)=>{while(m>12){m-=12;y++}while(m<1){m+=12;y--}return `${y}-${String(m).padStart(2,'0')}`};
+const sh=(ym,d)=>YM(+ym.slice(0,4),+ym.slice(5)+d);
+// 무작위 3년치 자료 (난수가 고르게 섞이는지도 아래에서 확인)
+const mk=seed=>{const R=rng(seed),C=[...cats,{id:'food',name:'식비',type:'expense',color:'#c98500',budget:400000}],months={};for(let i=-30;i<=2;i++){if(R(6)===0)continue;const a={};for(const c of C)if(R(4))a[c.id]=(R(3)===0&&c.type==='asset'?-1:1)*R(1500)*1000;months[sh('2026-02',i)]={salary:R(5)?R(6000)*1000:0,other:R(3)?0:R(900)*1000,amounts:a,memo:R(5)?'':'메모'+i}}return base({categories:C,months,opening:R(5e7)})};
+const Ag=(s,ks)=>{const o={inc:0,by:{},as:0,ex:0};for(const c of s.categories)o.by[c.id]=0;for(const k of ks){const m=s.months[k];if(!m)continue;o.inc+=m.salary+m.other;for(const c of s.categories){const v=m.amounts[c.id]||0;o.by[c.id]+=v;c.type==='asset'?o.as+=v:o.ex+=v}}o.un=o.inc-o.as-o.ex;return o};
+const has=(s,k)=>{const m=s.months[k];return!!m&&(m.salary||m.other||Object.values(m.amounts).some(Boolean))};
+
+const sav=o=>acc('D',{kind:'saving',balance:0,rate:3.5,start:'2026-02-10',maturity:'2027-02-10',hist:{'2026-02':0},...o});
+
+
+const PV=t=>{const m=t.replace(/,/g,'').match(/^(-?)([\d.]+)(조|억|만)?$/);return m?(m[1]?-1:1)*m[2]*({조:1e12,억:1e8,만:1e4}[m[3]]||1):NaN};
+
+const DIM=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate(),ds=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+const plus=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+// 매달 day일(짧은 달은 말일)에 해당하는지로만 판단하는 따로 짠 달력
+const isDay=(d,day)=>+d.slice(8)===Math.min(day,DIM(+d.slice(0,4),+d.slice(5,7)));
+
+
+
+const at=(p,d,h='09:00')=>p.clock.setFixedTime(new Date(`${d}T${h}:00+09:00`));
+const toast=p=>p.innerText('#toast');
+// 네이티브 앱 흉내: 플러그인을 registerPlugin으로 받는 실제 방식, 실패도 흉내 냄
+const app=async(p,o={})=>{await p.route('**/releases/latest',r=>r.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify(o.rel||{tag_name:'v99.0.0'})}));p.apk=[];await p.route('**/berich.apk',r=>{p.apk.push(r.request().url());return r.fulfill({status:204})});
+ await p.addInitScript(o=>{window.sent=[];window.reg=[];window.n=0;const fail=m=>async()=>{throw m==='빈'?undefined:new Error(m)};const P={ApkInstaller:{addListener:async()=>({remove(){}}),install:o.install?fail(o.install):()=>new Promise(a=>window.done=a),saveText:o.save?fail(o.save):async x=>{window.saved=x;return{shared:!!o.shared}}},BerichWidget:{sync:async x=>{if(window.syncFail)throw new Error('x');sent.push(JSON.parse(x.json))},preview:o.preview?fail('p'):async()=>({png:''}),pin:o.pin?fail('p'):async()=>({ok:true}),addListener:(n,f)=>{window.wopen=f;return{remove(){}}},launchView:o.launch?fail('l'):async()=>({view:''})}};
+  window.Capacitor={isNativePlatform:()=>true,isPluginAvailable:()=>true,registerPlugin:o.none?()=>undefined:n=>{reg.push(n);return P[n]},Plugins:{}}},o);await p.reload();await p.waitForTimeout(60)};
+const LOOK=()=>{const o=new Set();const w=document.createTreeWalker(document.querySelector('#main'),4);let n;const line=(n,a,b)=>{const r=document.createRange();r.setStart(n,a);r.setEnd(n,b);return new Set([...r.getClientRects()].filter(x=>x.width>.5).map(x=>Math.round(x.top/4))).size};
+ while(n=w.nextNode()){const e=n.parentElement;if(e.closest('svg,textarea,option')||!e.getClientRects().length)continue;const box=e.closest('p,li,td,small,b,span,h1,h2,div').getBoundingClientRect().width;
+  for(const m of n.data.matchAll(/\S+/g)){if(m[0].length>14)continue;if(line(n,m.index,m.index+m[0].length)>1)for(const q of m[0].matchAll(/[^·/]+/g))if(line(n,m.index+q.index,m.index+q.index+q[0].length)>1)o.add('갈라짐 '+m[0])}}
+ for(const e of document.querySelectorAll('#main .nm,#main .cat .txt'))if(e.scrollWidth>e.clientWidth+1&&(e.value||e.textContent).length<=6)o.add('잘림 '+(e.value||e.textContent));
+ for(const e of document.querySelectorAll('#main .acc .ai b'))if(/^-\s/.test(e.textContent))o.add('빈 은행 '+e.textContent);return [...o]};
+const BIG=k=>{const E=[...document.querySelectorAll('#main *')].filter(e=>!e.closest('svg')&&!e.dataset.big),f=E.map(e=>parseFloat(getComputedStyle(e).fontSize));E.forEach((e,i)=>{e.style.fontSize=f[i]*k+'px';e.dataset.big=1});if(window.fit)fit()};
+// 임직원 할인 한도 (더마켓+올리브영, 1월~12월)
+const pk=(months,limit)=>base({perk:{...(limit===undefined?{}:{limit}),months}});
+const put=async(p,k,s,v)=>{await p.fill(`[data-pk="${k}"][data-shop=${s}]`,v)};
+const see=p=>p.evaluate(()=>{const t=[...document.querySelectorAll('#perkout .pj>div')].map(e=>[...e.children].map(x=>x.textContent.trim()));return {c:document.querySelector('#perkout svg text.amt')?.textContent,t,l:[...document.querySelectorAll('#perkout .lg')].map(e=>e.textContent.replace(/\s+/g,''))}});
+Q(()=>T('할인: 처음 열면 한도 600만원, 0%, 남은 달은 이번 달부터 12월',base({}),'2026-04-10',async p=>{await nav(p,'perk');const r=await see(p);const c=await clean(p);if(c!==true)return c;return eq([r.c,r.t,r.l],['0%',[['사용한 금액','0원','한도 6,000,000원'],['남은 한도','6,000,000원','100% 남음'],['남은 달에 한 달 평균 쓸 수 있는 금액',W(666666),'4월~12월 · 9개월로 나눈 금액']],['남은한도600만100%']])}));
+Q(()=>T('할인: 월별로 적으면 원형 그래프·남은 한도·월평균이 바로 바뀌고 새로고침 후에도 남음, 총 자산·지출에는 영향 없음',base({accounts:[acc('A')],months:{'2026-01':{salary:3e6,other:0,amounts:{fixed:1e5}}}}),'2026-04-10',async p=>{const f=()=>p.evaluate(()=>[netNow(),agg(allKeys()).spent]);const n0=await f();await nav(p,'perk');await put(p,'2026-01','market','300000');await put(p,'2026-01','oy','150000');await put(p,'2026-02','oy','550000');await put(p,'2026-03','market','500000');const a=await see(p);await put(p,'2026-04','market','900000');const b=await see(p);const row=await p.evaluate(()=>['2026-01','2026-04'].map(k=>document.querySelector(`[data-pks="${k}"]`).textContent).concat([...document.querySelectorAll('[data-pkt]')].map(e=>e.textContent)));await p.reload();await nav(p,'perk');const c=await see(p),v=await p.inputValue('[data-pk="2026-04"][data-shop=market]');return eq([a.c,a.t[1][1],a.t[2].slice(1),a.l,b.c,b.t[1][1],b.t[2].slice(1),row,JSON.stringify(b)===JSON.stringify(c),v,await f()],['25%',W(45e5),[W(5e5),'4월~12월 · 9개월로 나눈 금액'],['더마켓80만13.3%','올리브영70만11.7%','남은한도450만75%'],'40%',W(36e5),[W(45e4),'5월~12월 · 8개월로 나눈 금액'],['45만','90만','1,700,000','700,000','240만'],true,'900,000',n0])}));
+Q(()=>T('할인: 한도 딱 맞음·1원 초과·크게 초과, 원형 그래프 조각 합',base({}),'2026-04-10',async p=>{await nav(p,'perk');const o=[];for(const v of ['5999999','6000000','6000001','9000000']){await put(p,'2026-01','oy',v);const r=await see(p);o.push([r.c,r.t[1].slice(0,2),r.t[2][1],r.t[2][2],r.l.length])}const c=await clean(p);if(c!==true)return c;return eq(o,[['99%',['남은 한도','1원'],'0원','4월~12월 · 9개월로 나눈 금액',2],['100%',['남은 한도','0원'],'0원','한도를 모두 썼어요',1],['100%',['한도 초과','1원'],'0원','한도를 모두 썼어요',1],['150%',['한도 초과',W(3e6)],'0원','한도를 모두 썼어요',1]])}));
+Q(()=>T('할인: 12월, 미리 적은 달, 0원으로 적은 달, 빈칸으로 지운 달의 남은 달 계산',base({}),'2026-10-10',async p=>{await nav(p,'perk');const o=[],g=async()=>o.push((await see(p)).t[2].slice(1));await g();await put(p,'2026-11','market','1200000');await g();await put(p,'2026-10','oy','0');await g();await put(p,'2026-12','oy','300000');await g();await put(p,'2026-10','oy','');await g();const s=(await st(p)).perk.months;return eq([o,s],[[[W(2e6),'10월~12월 · 3개월로 나눈 금액'],[W(24e5),'10월, 12월 · 2개월로 나눈 금액'],[W(48e5),'12월 · 1개월로 나눈 금액'],['-','12월까지 모두 입력했어요'],[W(45e5),'10월 · 1개월로 나눈 금액']],{'2026-11':{market:12e5},'2026-12':{oy:3e5}}])}));
+Q(()=>T('할인: 지난해·다음 해 보기, 해가 바뀌면 새 한도로 시작',pk({'2025-03':{market:1e6},'2025-12':{oy:5e5},'2026-01':{market:2e5}}),'2026-12-31',async p=>{await nav(p,'perk');const o=[],g=async()=>{const r=await see(p);o.push([await p.innerText('.stepper span'),r.t[0][1],r.t[1].slice(0,2),(r.t[2]||[]).slice(1)])};await g();await act(p,'pkyear','-1');await g();await act(p,'pkyear','1');await act(p,'pkyear','1');await g();await act(p,'pkyear','-1');await at(p,'2027-01-01');await p.clock.runFor(61000);await g();return eq(o,[['2026년',W(2e5),['남은 한도',W(58e5)],[W(58e5),'12월 · 1개월로 나눈 금액']],['2025년',W(15e5),['쓰지 않은 한도',W(45e5)],[]],['2027년','0원',['남은 한도',W(6e6)],[W(5e5),'1월~12월 · 12개월로 나눈 금액']],['2027년','0원',['남은 한도',W(6e6)],[W(5e5),'1월~12월 · 12개월로 나눈 금액']]])}));
+Q(()=>T('할인: 한도 바꾸기, 비우면 600만원으로, 쉼표·전각·음수·글자 입력',base({}),'2026-01-10',async p=>{await nav(p,'perk');const L=()=>st(p).then(s=>s.perk);await p.fill('#pklimit','12000000');const a=(await see(p)).t[2][1];await p.fill('#pklimit','');await p.locator('#pklimit').blur();const b=[await p.inputValue('#pklimit'),(await L()).limit];const o=[];for(const v of ['1,234','１２３４','-5000','abc','99999999999999999999']){await put(p,'2026-01','market',v);await p.locator('[data-pk="2026-01"][data-shop=market]').blur();o.push([await p.inputValue('[data-pk="2026-01"][data-shop=market]'),((await L()).months['2026-01']||{}).market??null])}const c=await clean(p);if(c!==true)return c;return eq([a,b,o],[W(1e6),['6,000,000',6e6],[['1,234',1234],['1,234',1234],['0',0],['',null],['999,999,999,999,999',999999999999999]]])}));
+Q(()=>T('할인: 백업 내보내기·불러오기 왕복, 옛 백업에는 빈 한도, 깨진 값은 정리',null,'2026-04-10',async p=>{const o=[];await imp(p,pk({'2026-02':{market:'1,500원',oy:-5,x:9},'2026-13':{market:1},'2026-03':{},'2026-01':null,'2026-04':{oy:''}},'5,000,000'));o.push((await st(p)).perk);const [d]=await Promise.all([p.waitForEvent('download'),(async()=>{await nav(p,'settings');await act(p,'export')})()]);const txt=require('fs').readFileSync(await d.path(),'utf8');await imp(p,base({}));o.push(((await st(p)).perk));await imp(p,JSON.parse(txt));o.push((await st(p)).perk);for(const z of [null,7,'글자',[1]]){await imp(p,{...base({}),perk:z});o.push((await st(p)).perk)}const c=await clean(p);if(c!==true)return c;const e={limit:6e6,months:{}},k={limit:5e6,months:{'2026-02':{market:1500,oy:0}}};return eq(o,[k,e,k,e,e,e,e])}));
+Q(()=>T('할인: 할인 기록만 있을 때도 불러오기 전에 물어봄, 거절하면 그대로',pk({'2026-01':{market:5}}),'2026-04-10',async p=>{let q='';await p.evaluate(()=>{window.confirm=m=>{window.__q=m;return false}});await nav(p,'settings');await p.setInputFiles('#file',{name:'b.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(base({})))});await p.waitForFunction(()=>window.__q);return eq((await st(p)).perk.months,{'2026-01':{market:5}})}));
+Q(()=>T('할인: 다른 탭에서 바꾼 내용 반영, 금액 가리기에 흐려짐',pk({'2026-01':{market:1e6}}),'2026-04-10',async p=>{await nav(p,'perk');await p.evaluate(()=>{const s=JSON.parse(localStorage[KEY]);s.perk.months['2026-02']={oy:5e5};localStorage[KEY]=JSON.stringify(s);dispatchEvent(new StorageEvent('storage',{key:KEY}))});const r=await see(p);await p.evaluate(()=>{S.hide=true;applyTheme()});return eq([r.c,r.t[0][1],await p.evaluate(()=>[...document.querySelectorAll('.pk input,#pkavg,.pk b.amt,#perkout .pj b,#perkout .lg b')].every(e=>getComputedStyle(e).filter.includes('blur')))],['25%',W(15e5),true])}));
+Q(()=>T('할인: 무작위 60번, 따로 짠 계산과 비교',base({}),'2026-07-10',async p=>{await nav(p,'perk');const bad=await p.evaluate(()=>{let r=7;const R=k=>{r=(r*1103515245+12345)&0x7fffffff;return Math.floor(r/0x7fffffff*k)};const bad=[];for(let t=0;t<60;t++){S.perk={limit:[6e6,1,3333333,1e9][R(4)],months:{}};let used=0,emp=0;for(let m=1;m<=12;m++){const k='2026-'+(m<10?'0':'')+m;if(R(3)){const a=R(9)*77777,b=R(5)*123456;S.perk.months[k]=R(2)?{market:a,oy:b}:{oy:b};used+=(S.perk.months[k].market||0)+b}else if(m>=7)emp++}render();const x=perkInfo(2026),T=document.querySelector('#perkout').innerText;const av=emp?Math.floor(Math.max(0,S.perk.limit-used)/emp):null;if(x.used!==used||x.avg!==av||x.left.length!==emp||/NaN|undefined|Infinity/.test(T)||!T.includes(won(Math.abs(S.perk.limit-used))))bad.push([t,used,x.used,av,x.avg])}return bad});return !bad.length||JSON.stringify(bad.slice(0,3))}));
+for(const [w,k] of [[280,1],[320,1],[344,1],[360,1],[360,1.3],[412,1],[412,1.5],[780,1],[1200,1]])Q(()=>T(`할인 화면 배치: 폭 ${w}, 글자 ${Math.round(k*100)}%`,pk(Object.fromEntries(Array.from({length:12},(_,i)=>['2026-'+String(i+1).padStart(2,'0'),i<9?{market:1234567,oy:987654}:{}])),3e7),'2026-10-10',async p=>{await p.setViewportSize({width:w,height:800});await nav(p,'perk');if(k!==1)await p.evaluate(BIG,k);const r=(await p.evaluate(LOOK));r.push(...await p.evaluate(k=>{const o=[];if(document.documentElement.scrollWidth>innerWidth)o.push('가로 넘침');for(const e of document.querySelectorAll('.pk input'))if(e.value&&e.scrollWidth>e.clientWidth+1){o.push('금액 잘림 '+e.value);break}
+ for(const g of document.querySelectorAll('.pk')){const c=[...g.children].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());for(let i=1;i<c.length;i++)if(c[i].left<c[i-1].right-1)o.push('겹침');if(g.scrollWidth>g.clientWidth+1)o.push('칸 넘침 '+g.className)}
+ const n=[...document.querySelectorAll('#nav button')].map(e=>e.getBoundingClientRect());if(n.some(b=>b.right>innerWidth+1||b.left<-1||b.width<32||b.height<40))o.push('탭 단추 '+n.map(b=>Math.round(b.width)+'x'+Math.round(b.height)));return [...new Set(o)]},k));return !r.length||r.join(' / ')}));
+await Promise.all([1,2,3,4].map(async()=>{let f;while(f=qs.shift())await f()}));
+console.log(ok,'통과',bad,'실패');await b.close();srv.close()})();
