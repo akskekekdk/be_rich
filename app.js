@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.10';
+const APP_VERSION = '1.7.11';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1161,7 +1161,7 @@ async function nativeInstall(v) {
   let h, msg;
   try {
     const file = await autoBackup();
-    showUp({ btn: '다운로드 중…', msg: `새 버전 v${v}을 내려받는 중이에요…` });
+    showUp({ btn: '다운로드 중…', msg: `새 버전(v${v})을 내려받는 중이에요…` });
     h = await apkPlugin.addListener('progress', e => { if (installing) showUp({ btn: e.percent + '%', msg: `새 버전 v${v} 다운로드 중… ${e.percent}%` }); });
     await apkPlugin.install({ url: APK_URL });
     msg = '설치 화면이 뜨면 “설치(업데이트)”를 눌러 주세요. ' + (file ? '데이터는 다운로드 폴더에도 백업해 뒀어요.' : '데이터는 그대로 유지돼요.');
@@ -1201,9 +1201,9 @@ async function checkUpdate() {
     const info = await r.json();
     if (swReg) await swReg.update().catch(() => {});
     if (newer(info.version, APP_VERSION)) {
-      msg.textContent = `새 버전 v${info.version}이 있어요. ${info.notes || ''}`; badge.textContent = '업데이트 가능';
+      msg.textContent = `새 버전(v${info.version})이 있어요. ${info.notes || ''}`; badge.textContent = '업데이트 가능';
       if (swReg) { btn.textContent = '내려받는 중…'; if (!await waitWorker(swReg)) { msg.textContent = '새 버전이 아직 배포되는 중이에요. 몇 분 뒤 다시 확인해 주세요.'; btn.textContent = '다시 확인'; btn.disabled = false; return; } }
-      btn.dataset.ready = '1'; btn.textContent = `v${info.version}으로 업데이트`;
+      btn.dataset.ready = '1'; btn.textContent = `v${info.version} 업데이트`;
     } else { msg.textContent = '최신 버전을 사용 중이에요.'; badge.textContent = '최신'; btn.textContent = '업데이트 확인'; }
   } catch { msg.textContent = '확인하지 못했어요. 인터넷 연결을 확인해 주세요.'; btn.textContent = '다시 확인'; }
   btn.disabled = false;

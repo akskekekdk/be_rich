@@ -113,7 +113,7 @@ input[type=month],.sel,.txt{background:var(--bg);border:1px solid var(--line);bo
 .colors label{display:flex;align-items:center;gap:8px}
 .colors input[type=color]{width:38px;height:32px;border:0;background:none;padding:0}
 .rng{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:13px;color:var(--mut)}
-.rng input{flex:1;accent-color:var(--acc)}
+.rng input{flex:1;accent-color:var(--acc);height:32px;margin:-8px 0}
 
 .acc{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
 .acc:last-child{border-bottom:0}
