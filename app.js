@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.7.3';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1309,7 +1309,7 @@ function moneyInput(el) { // 천 단위 쉼표를 넣으면서 커서 위치를 
   const raw = el.value.normalize('NFKC'); // 전각 숫자도 받음
   if (!/\d/.test(raw)) { el.value = /[-−]/.test(raw) ? '-' : ''; return 0; }
   const right = raw.slice(el.selectionEnd).replace(/\D/g, '').length, n = num(raw), out = n.toLocaleString('ko-KR');
-  if (out === raw) return n;
+  if (out === el.value) return n;
   el.value = out;
   let i = out.length; for (let c = 0; i > 0 && c < right; i--) if (/\d/.test(out[i - 1])) c++;
   if (out[i - 1] === ',') i--;
@@ -1497,6 +1497,7 @@ document.addEventListener('input', e => {
     const old = $('#projout [data-plot]'); if (old) PLOTS.length = +old.dataset.plot; // 예측 그래프는 늘 마지막에 그려지므로 그 자리에 다시 넣음
     $('#projout').innerHTML = projOut(); fit(); return;
   }
+  if (e.target.dataset.cat !== undefined && e.target.dataset.f === 'name') { const c = S.categories[e.target.dataset.cat]; if (c) { c.name = e.target.value.trim() || '항목'; save(); } return; } // 칸을 벗어나기 전에 앱이 꺼져도 남게 함
   if (e.target.id === 'opening') { S.opening = moneyInput(e.target); save(); return; } // ±로 바꾼 값은 change가 오지 않으므로 바로 저장
   if (e.target.dataset.money !== undefined) { moneyInput(e.target); return; }
   if (e.target.id === 'pklimit') { // 비우면 기본 한도로. 직접 만든 한도는 기본값이 없으므로 그대로 둠
