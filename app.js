@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.22';
+const APP_VERSION = '1.7.23';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -756,10 +756,10 @@ function viewPerk() {
     <div class="field"><label>한도</label><input inputmode="numeric" id="pklimit" value="${c.limit.toLocaleString('ko-KR')}"><u>원</u></div>${CAP_NOTE[c.id] ? `<p class="note">${CAP_NOTE[c.id]}</p>` : ''}</div>`;
 }
 function updatePerk(k) {
-  const c = capGet(), i = perkInfo(U.pYear, c); $('#perkout').innerHTML = perkOut();
+  const c = capGet(), i = perkInfo(U.pYear, c), e = document.activeElement, y0 = e.getBoundingClientRect().top; $('#perkout').innerHTML = perkOut();
   if (k) $(`[data-pks="${k}"]`).textContent = short(pkSum(k, c));
   c.parts.forEach((p, j) => { $(`[data-pkt="${p.id}"]`).textContent = i.by[j].toLocaleString('ko-KR'); }); $('[data-pkt=all]').textContent = short(i.by.reduce((a, b) => a + b, 0));
-  fit();
+  fit(); if (isTyping()) scrollBy(0, e.getBoundingClientRect().top - y0); // 위 카드 높이가 달라져도 적는 칸은 제자리에
 }
 
 /* ───────── 고정비·구독 ───────── */
@@ -1340,6 +1340,11 @@ function moneyInput(el, e) { // 천 단위 쉼표를 넣으면서 커서 위치�
   return n;
 }
 const isTyping = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+/* 한글을 조합하던 채로 멀리 있는 단추를 누르면, 브라우저가 조합을 끝내며 적던 칸으로 화면을 되돌려 단추가 손가락 밑에서 빠져나감 → 누르는 동안엔 제자리에 둠 */
+let pressY = null;
+addEventListener('mousedown', () => { pressY = scrollY; }, true);
+addEventListener('focusout', () => { if (pressY !== null && scrollY !== pressY) scrollTo(0, pressY); }, true);
+for (const t of ['mouseup', 'click', 'touchstart']) addEventListener(t, () => { pressY = null; }, { capture: true, passive: true });
 document.addEventListener('click', e => {
   const nav = e.target.closest('#nav button');
   if (nav) { if (!leaveOk(...FORMS)) return; late(); U.view = nav.dataset.view; closeForms(); render(true); scrollTo(0, 0); return; }
