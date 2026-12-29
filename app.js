@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.26';
+const APP_VERSION = '1.7.27';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const TODL = NATIVE && +(navigator.userAgent.match(/Android (\d+)/) || [])[1] >= 10; // 다운로드 폴더에 바로 저장되는 휴대폰(안드로이드 10 이상)
@@ -1191,6 +1191,14 @@ async function getJson(url) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
   try { const r = await fetch(url, { cache: 'no-store', signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); }
 }
+// 깃허브는 확인 요청을 인터넷 주소 하나당 1시간에 60번만 받음. 통신사 데이터처럼 여럿이 주소를 같이 써서 막히면, 제한이 없는 웹 주소가 알려 주는 최신 버전을 씀
+async function latestTag() {
+  try { const r = await getJson('https://api.github.com/repos/akskekekdk/be_rich/releases/latest'); if (r.tag_name) return String(r.tag_name); } catch {}
+  const C = window.Capacitor, p = C.registerPlugin ? C.registerPlugin('CapacitorHttp') : C.Plugins.CapacitorHttp;
+  const { headers: h = {} } = await p.request({ url: 'https://github.com/akskekekdk/be_rich/releases/latest', method: 'HEAD', disableRedirects: true, connectTimeout: 15000, readTimeout: 15000 });
+  const m = String(h.Location || h.location || '').match(/\/tag\/(v[\d.]+)$/); if (!m) throw new Error('no tag');
+  return m[1];
+}
 async function checkUpdate() {
   if (upState && upState.ready) { // 설치 완료된 새 버전 적용
     const btn = $('#upbtn'); btn.disabled = true; btn.textContent = '적용 중…'; snap('업데이트 전');
@@ -1205,8 +1213,7 @@ async function checkUpdate() {
   checking = true; upState = null; showUp({ btn: '확인 중…' });
   try {
     if (NATIVE) { // 앱(APK) 안: 최신 릴리스와 비교 후 바로 내려받아 설치 화면 띄우기
-      const rel = await getJson('https://api.github.com/repos/akskekekdk/be_rich/releases/latest'); if (!rel.tag_name) throw new Error('no tag');
-      const v = String(rel.tag_name || '').replace(/^v/, '');
+      const v = (await latestTag()).replace(/^v/, '');
       if (!newer(v, APP_VERSION)) return end({ btn: '업데이트 확인', msg: '최신 버전을 사용 중이에요.', badge: '최신' });
       checking = false; return nativeInstall(v);
     }
