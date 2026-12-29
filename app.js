@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.17';
+const APP_VERSION = '1.7.18';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -149,7 +149,7 @@ function applyTheme() {
   try { const sb = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; if (sb) sb.setStyle({ style: light ? 'LIGHT' : 'DARK' }); } catch (e) {}
 }
 applyTheme();
-matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.theme.mode === 'auto') { applyTheme(); render(); } });
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.theme.mode === 'auto') { applyTheme(); render(); wgSent = ''; queueWidget(); } }); // 위젯도 바뀐 밝기로 다시 그리게 함
 function save() {
   const put = () => localStorage.setItem(KEY, JSON.stringify(S));
   try { try { put(); } catch (e) { if (!trimBak()) throw e; put(); } save.err = false; queueWidget(); return true; }
