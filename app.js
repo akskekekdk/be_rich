@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.20';
+const APP_VERSION = '1.7.21';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1303,7 +1303,7 @@ function ntfCard() {
     ${N.on ? `${lnOk === false ? '<p class="note warnt">휴대폰 설정에서 이 앱의 알림이 꺼져 있어요. 설정 → 애플리케이션 → 부자되기 → 알림에서 켜 주세요.</p>' : ''}${NTF.map(x => row(...x)).join('')}
     <div class="field" style="margin-top:10px"><label>알림 시각</label><select class="sel" data-ntf="hour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === N.hour ? 'selected' : ''}>${hr(h)}</option>`).join('')}</select></div>
     <p class="note" id="ntnext">${nx ? `다음 알림: ${mdT(dstr(nx.schedule.at))} ${hr(nx.schedule.at.getHours())} · ${esc(nx.title)}` : '예정된 알림이 없어요'}</p>
-    <p class="note" style="margin-top:4px">금액은 알림에 적지 않아요. 휴대폰 절전 상태에 따라 조금 늦을 수 있어요.</p>
+    <p class="note" style="margin-top:4px">금액은 알림에 적지 않아요. 휴대폰이 배터리를 아끼느라 최대 1시간쯤 늦게 보낼 수 있어요.</p>
     <button class="btn ghost" style="margin-top:12px" data-act="testntf">시험 알림 보내기</button>` : ''}</div>`;
 }
 const focusLog = () => { const i = $('[data-log="a"]'); if (i) i.focus({ preventScroll: true }); };

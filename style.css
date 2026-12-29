@@ -17,6 +17,8 @@ button{cursor:pointer;background:none;border:0}
 .num{font-variant-numeric:tabular-nums}
 
 .app{display:flex;min-height:100vh}
+/* 휴대폰 시계·배터리 자리: 스크롤한 글자가 비쳐 겹치지 않게 가림 (웹에서는 높이 0) */
+body::before{content:"";position:fixed;z-index:19;top:0;left:0;right:0;height:var(--top);background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(14px);pointer-events:none}
 .nav{position:fixed;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);bottom:0;left:0;right:0;display:flex;justify-content:space-around;padding:6px calc(6px + var(--rgt)) calc(6px + var(--bot)) calc(6px + var(--lft))}
 .nav .brand{display:none}
 .nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 10px;border-radius:12px;color:var(--mut);font-size:11px}
