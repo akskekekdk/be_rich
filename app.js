@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.16';
+const APP_VERSION = '1.7.17';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1526,8 +1526,8 @@ document.addEventListener('input', e => {
   if (e.target.dataset.cat !== undefined && e.target.dataset.f === 'name') { const c = S.categories[e.target.dataset.cat]; if (c) { c.name = e.target.value.trim() || '항목'; save(); } return; } // 칸을 벗어나기 전에 앱이 꺼져도 남게 함
   if (e.target.id === 'opening') { S.opening = moneyInput(e.target, e); save(); return; } // ±로 바꾼 값은 change가 오지 않으므로 바로 저장
   if (e.target.dataset.money !== undefined) { moneyInput(e.target, e); return; }
-  if (e.target.id === 'pklimit') { // 비우면 기본 한도로. 직접 만든 한도는 기본값이 없으므로 그대로 둠
-    const c = capGet(), n = Math.max(0, moneyInput(e.target, e)); c.box.limit = n || (c.id === 'perk' ? PERK_LIMIT : (CAP_DEF().find(x => x.id === c.id) || c.box).limit); save(); updatePerk(); return; }
+  if (e.target.id === 'pklimit') { // 비우면 기본 한도로. 직접 만든 한도는 기본값이 없으므로 고치기 전 금액으로 (한 글자씩 지우면 마지막 숫자가 남지 않게)
+    const c = capGet(), n = Math.max(0, moneyInput(e.target, e)); c.box.limit = n || (c.id === 'perk' ? PERK_LIMIT : (CAP_DEF().find(x => x.id === c.id) || { limit: num(e.target.defaultValue) }).limit); save(); updatePerk(); return; }
   const pk = e.target.dataset.pk;
   if (pk) { // 0을 적은 달은 '안 쓴 달', 빈칸은 '아직 안 적은 달'
     const P = capGet().months, n = Math.max(0, moneyInput(e.target, e)), m = P[pk] || (P[pk] = {});
@@ -1554,7 +1554,7 @@ document.addEventListener('change', e => {
   else if (t.dataset.theme) { save(); render(); }
   else if (t.dataset.sub === 'cycle') syncSub();
   else if (t.dataset.ntf) { S.ntf.hour = +t.value; save(); render(); }
-  else if (t.id === 'pklimit') { t.value = capGet().limit.toLocaleString('ko-KR'); toast('저장됨'); }
+  else if (t.id === 'pklimit') { t.value = t.defaultValue = capGet().limit.toLocaleString('ko-KR'); toast('저장됨'); }
   else if (t.dataset.pk) { const v = (capGet().months[t.dataset.pk] || {})[t.dataset.shop]; t.value = v === undefined ? '' : v.toLocaleString('ko-KR'); }
   else if (t.id === 'wcap') { S.wcap = t.value; save(); wgPreviews(); toast('위젯에 보일 한도를 바꿨어요'); }
   else if (t.id === 'opening') { S.opening = num(t.value); save(); t.value = S.opening ? S.opening.toLocaleString('ko-KR') : ''; toast('저장됨'); }
