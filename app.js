@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.13';
+const APP_VERSION = '1.7.14';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -178,6 +178,9 @@ function short(n) {
 }
 const pct = (a, b) => (b > 0 ? (a / b * 100) : 0);
 const pctS = v => (Math.round(v * 10) / 10) + '%';
+// 나눌 값이 없을 때 0%로 잘못 보이지 않게 함 (예: 수입을 안 적은 달의 지출)
+const part = (a, b) => a && !(b > 0) ? '-' : pctS(pct(a, b));
+const ofInc = (t, v, inc) => v && !(inc > 0) ? '수입 기록 없음' : `${t} ${pctS(pct(v, inc))}`;
 const mget = k => S.months[k] || { salary: 0, other: 0, amounts: {} };
 function agg(keys) {
   const by = {}; S.categories.forEach(c => by[c.id] = 0);
@@ -592,15 +595,15 @@ function viewAcct() {
   }
   const list = [...A].sort((p, q) => q.balance - p.balance).map(x => {
     const k = kindOf(x.kind), gain = x.cost > 0 && isInv(x) ? x.balance - x.cost : null, bits = [x.rate ? `연 ${x.rate}%` : '', x.monthly ? `월 ${amt(x.monthly)}` : '', x.maturity ? `만기 ${x.maturity} (${dday(x.maturity)})` : '', esc(x.memo || '')].filter(Boolean).join(' · ');
-    return `<div class="acc" role="button" tabindex="0" data-act="edit" data-v="${x.id}"><i style="background:${x.color}">${esc(ini(x))}</i><div class="ai"><b>${x.bank ? esc(x.bank) + ` <span style="font-weight:500">${esc(x.name)}</span>` : esc(x.name)}</b><small>${k[1]}${bits ? ' · ' + bits : ''}</small></div><div class="num ab"><span class="amt">${won(x.balance)}</span><small>${gain === null ? pctS(pct(x.balance, tot)) : `<span class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '▲' : '▼'} ${pctS(Math.abs(gain) / x.cost * 100)}</span>`}</small></div></div>`;
+    return `<div class="acc" role="button" tabindex="0" data-act="edit" data-v="${x.id}"><i style="background:${x.color}">${esc(ini(x))}</i><div class="ai"><b>${x.bank ? esc(x.bank) + ` <span style="font-weight:500">${esc(x.name)}</span>` : esc(x.name)}</b><small>${k[1]}${bits ? ' · ' + bits : ''}</small></div><div class="num ab"><span class="amt">${won(x.balance)}</span><small>${gain === null ? part(x.balance, tot) : `<span class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '▲' : '▼'} ${pctS(Math.abs(gain) / x.cost * 100)}</span>`}</small></div></div>`;
   }).join('');
   return `
   ${hero('내 계좌 총 잔액', tot, `계좌 ${A.length}개 · 월 납입 ${amt(A.reduce((s, x) => s + (x.monthly || 0), 0))}${cost ? ` · 투자 수익 <b class="${val >= cost ? 'up' : 'down'}">${val >= cost ? '▲' : '▼'} <span class="amt">${short(Math.abs(val - cost))}</span> (${pctS(Math.abs(val - cost) / cost * 100)})</b>` : ''}`)}
   <div class="kpis">
-    ${kpi('wait', '입출금·현금', sumK(['checking', 'cash']), pctS(pct(sumK(['checking', 'cash']), tot)))}
-    ${kpi('bank', '예금·적금', sumK(['deposit', 'saving']), pctS(pct(sumK(['deposit', 'saving']), tot)))}
-    ${kpi('save', '주식·투자', sumK(['invest']), pctS(pct(sumK(['invest']), tot)))}
-    ${kpi('target', '연금·기타', sumK(['pension', 'etc']), pctS(pct(sumK(['pension', 'etc']), tot)))}
+    ${kpi('wait', '입출금·현금', sumK(['checking', 'cash']), part(sumK(['checking', 'cash']), tot))}
+    ${kpi('bank', '예금·적금', sumK(['deposit', 'saving']), part(sumK(['deposit', 'saving']), tot))}
+    ${kpi('save', '주식·투자', sumK(['invest']), part(sumK(['invest']), tot))}
+    ${kpi('target', '연금·기타', sumK(['pension', 'etc']), part(sumK(['pension', 'etc']), tot))}
   </div>
   ${U.edit ? accForm() : '<div class="row" style="margin-bottom:14px"><button class="btn" data-act="newacc">+ 계좌 추가</button></div>'}
   ${trCard()}
@@ -618,7 +621,6 @@ function viewDash() {
   const year = +U.ym.slice(0, 4), isM = U.period === 'month';
   const keys = isM ? [U.ym] : keysOfYear(year);
   const a = agg(keys);
-  const saveRate = pct(a.assets, a.income);
   // 연도 비교는 두 해 모두 기록한 달끼리만 비교 (작년에 몇 달만 썼으면 올해도 그 달만)
   const both = isM ? [] : keys.filter(k => hasNum(k) && hasNum(shiftYm(k, -12))), cmp = isM ? a : agg(both);
   const p0 = agg(isM ? [shiftYm(U.ym, -1)] : both.map(k => shiftYm(k, -12))), pv = p0.income || p0.used ? p0 : null, vs = isM ? '전월과' : '전년과';
@@ -649,7 +651,7 @@ function viewDash() {
   const list = items(a).filter(i => i.id !== '_un' || i.value !== 0);
   const rows = list.map(i => `<tr>
     <td><span class="lg"><i style="background:${i.color}"></i>${esc(i.name)}</span></td>
-    <td class="num amt">${won(i.value)}</td><td class="num">${pctS(pct(i.value, a.income))}</td>
+    <td class="num amt">${won(i.value)}</td><td class="num">${part(i.value, a.income)}</td>
     ${pv ? `<td class="num">${i.id === '_un' ? '' : delta(cmp.by[i.id], pv.by[i.id], i.type === 'asset', '')}</td>` : ''}</tr>`).join('');
   const net = netNow(), ad = byAcct() && acctDiff(shiftYm(ymOf(now), -1)), mv = byAcct() ? (ad ? ad.diff : 0) : agg([ymOf(now)]).assets;
   const mvT = byAcct() ? `계좌 ${S.accounts.length}개 잔액 합계` + (mv ? ' · ' : '') : mv ? '' : '이번 달 저축을 입력하면 변화가 보여요';
@@ -662,8 +664,8 @@ function viewDash() {
     <div class="stepper"><button data-act="step" data-v="-1" aria-label="이전">‹</button><span>${isM ? ymLabel(U.ym) : year + '년'}</span><button data-act="step" data-v="1" aria-label="다음">›</button></div></div>
   <div class="kpis">
     ${kpi('in', '수입', a.income, (isM ? '월급 + 기타' : '연간 합계') + d('income', true))}
-    ${kpi('save', '저축·투자', a.assets, `저축률 ${pctS(saveRate)}` + d('assets', true))}
-    ${kpi('out', '지출', a.spent, `수입의 ${pctS(pct(a.spent, a.income))}` + d('spent', false))}
+    ${kpi('save', '저축·투자', a.assets, ofInc('저축률', a.assets, a.income) + d('assets', true))}
+    ${kpi('out', '지출', a.spent, ofInc('수입의', a.spent, a.income) + d('spent', false))}
     ${kpi('wait', '미배정 잔액', a.unalloc, a.unalloc < 0 ? '수입보다 많이 배정됨' : '쓰임을 정해 보세요', a.unalloc < 0 ? 'down' : '')}
   </div>
   ${isM ? insights(a, pv) + (U.ym === ymOf(now) ? upcomingCard() : '') : reportBtn(year, '모은 돈, 많이 쓴 항목, 자산 변화를 한 장으로')}
@@ -897,8 +899,8 @@ function viewReport() {
   const row = (l, v, s) => `<div class="rp"><span>${l}</span><div><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div></div>`, d = r.asset && r.asset.b - r.asset.a, tot = a.spent;
   const vs = (f, up, t) => r.prev ? (r.now2[f] === r.prev[f] ? '' : '지난해보다 ') + delta(r.now2[f], r.prev[f], up, '지난해와') : t;
   return `${head}
-  ${hero(done ? `${y}년에 모은 돈` : `${y}년에 지금까지 모은 돈`, a.assets, r.rec.length ? `${r.rec.length}개월 기록 · 저축률 ${pctS(pct(a.assets, a.income))}` : '월별 입력이 없어요')}
-  <div class="kpis" style="grid-template-columns:1fr 1fr">${kpi('in', '수입', a.income, vs('income', true, '연간 합계'))}${kpi('out', '지출', a.spent, vs('spent', false, `수입의 ${pctS(pct(a.spent, a.income))}`))}</div>
+  ${hero(done ? `${y}년에 모은 돈` : `${y}년에 지금까지 모은 돈`, a.assets, r.rec.length ? `${r.rec.length}개월 기록 · ${ofInc('저축률', a.assets, a.income)}` : '월별 입력이 없어요')}
+  <div class="kpis" style="grid-template-columns:1fr 1fr">${kpi('in', '수입', a.income, vs('income', true, '연간 합계'))}${kpi('out', '지출', a.spent, vs('spent', false, ofInc('수입의', a.spent, a.income)))}</div>
   <div class="card"><h2>${y}년의 기록</h2>
     ${r.rec.length ? row('한 달 평균 저축', amt(a.assets / r.rec.length)) : ''}
     ${r.save ? row('가장 많이 모은 달', ml(r.save.k), amt(r.save.assets)) : ''}
@@ -972,16 +974,16 @@ function viewAssets() {
   if (mode === 'line') chartSeries = [{ name: '총 자산', color: txtColor(), values: pick.map((_, i) => tot(i)) }, ...(ac ? series : series.slice(1))];
   const val = c => ac ? pick[n - 1].v[c.id] : t.by[c.id], sum = ac ? net : t.assets;
   const cats = assetCats.map(c => {
-    const v = val(c); return `<tr><td><span class="lg"><i style="background:${c.color}"></i>${esc(c.name)}</span></td><td class="num amt">${won(v)}</td><td class="num">${pctS(pct(v, sum))}</td></tr>`;
+    const v = val(c); return `<tr><td><span class="lg"><i style="background:${c.color}"></i>${esc(c.name)}</span></td><td class="num amt">${won(v)}</td><td class="num">${part(v, sum)}</td></tr>`;
   }).join('');
   return `
-  ${hero('내 총 자산', net, ac && !ad ? `계좌 ${S.accounts.length}개 잔액 합계` : (U.aGran === 'year' ? '전년' : '전월') + (diff ? ` 대비 <b class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} <span class="amt">${short(Math.abs(diff))}</span></b> (${pctS(pct(Math.abs(diff), Math.abs(prev)))})` : '과 같음'))}
+  ${hero('내 총 자산', net, ac && !ad ? `계좌 ${S.accounts.length}개 잔액 합계` : (U.aGran === 'year' ? '전년' : '전월') + (diff ? ` 대비 <b class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} <span class="amt">${short(Math.abs(diff))}</span></b>${prev ? ` (${pctS(pct(Math.abs(diff), Math.abs(prev)))})` : ''}` : '과 같음'))}
   ${goalsCard()}
   <div class="kpis">
     ${ac ? kpi('bank', '계좌 잔액', net, `계좌 ${S.accounts.length}개 합계`) : kpi('bank', '기초자산', S.opening, '설정에서 변경')}
     ${kpi('in', '누적 수입', t.income, '전체 기간')}
-    ${kpi('save', '누적 저축·투자', t.assets, `수입의 ${pctS(pct(t.assets, t.income))}`)}
-    ${kpi('out', '누적 지출', t.spent, `수입의 ${pctS(pct(t.spent, t.income))}`)}
+    ${kpi('save', '누적 저축·투자', t.assets, ofInc('수입의', t.assets, t.income))}
+    ${kpi('out', '누적 지출', t.spent, ofInc('수입의', t.spent, t.income))}
   </div>
   <div class="card"><h2>자산 누적 그래프</h2>
     <div class="bar" style="margin-bottom:10px">${seg([['month', '월별'], ['year', '연도별']], U.aGran, 'agran')}</div>
@@ -1045,7 +1047,7 @@ function keepUi(m) {
   const each = (q, f) => [...m.querySelectorAll(q)].map(f), sc = each('.chips', x => x.scrollLeft), dt = each('details', x => x.open);
   const a = document.activeElement, foc = a && m.contains(a) && a.dataset.act ? `[data-act="${a.dataset.act}"]` + (a.dataset.v !== undefined ? `[data-v="${a.dataset.v}"]` : '') : '';
   return () => {
-    vals.forEach(([q, v]) => { const i = m.querySelector(q); if (i) i.value = v; });
+    vals.forEach(([q, v]) => { const i = m.querySelector(q); if (!i) return; i.value = v; if (i.selectedIndex < 0) i.value = ''; }); // 고른 통장이 그 사이 지워졌으면 빈칸으로 두고 저장할 때 다시 고르게 함
     const c = m.querySelectorAll('.chips'), d = m.querySelectorAll('details');
     if (c.length === sc.length) c.forEach((x, i) => x.scrollLeft = sc[i]);
     if (d.length === dt.length) d.forEach((x, i) => x.open = dt[i]);
@@ -1430,6 +1432,7 @@ document.addEventListener('click', e => {
       const g = f => $('[data-goal="' + f + '"]').value, target = num(g('target')), due = g('due').trim();
       if (due && !isYm(due)) return toast('기한을 2027-03 형식으로 입력해 주세요');
       if (target <= 0) return toast('목표 금액을 입력해 주세요');
+      if (!g('src')) return toast('기준을 골라 주세요');
       const o = { name: g('name').trim() || '내 목표', target, due, src: g('src') };
       if (U.goal === 'new') S.goals.push({ id: 'g' + Date.now(), ...o }); else Object.assign(S.goals.find(x => x.id === U.goal), o);
       U.goal = null; save(); toast('저장했어요'); break;
@@ -1451,6 +1454,7 @@ document.addEventListener('click', e => {
     case 'savetr': {
       const g = f => $('[data-tr="' + f + '"]').value, o = { from: g('from'), to: g('to'), amount: num(g('amount')), day: +g('day'), end: g('end').trim() };
       if (o.end && !isYm(o.end)) return toast('마지막 달을 2027-03 형식으로 입력해 주세요');
+      if (!o.from || !o.to) return toast('통장을 골라 주세요');
       if (o.from === o.to) return toast('보내는 통장과 받는 통장이 같아요');
       if (o.amount <= 0) return toast('금액을 입력해 주세요');
       const old = S.transfers.find(x => x.id === U.tr), today = dstr(new Date());
