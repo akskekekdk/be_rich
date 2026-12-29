@@ -33,6 +33,11 @@ public class WTest {
     png("M_total", WidgetRender.draw("total", 280, 130, 1.5f, j(S), true, new SimpleDateFormat("yyyy-MM-dd").parse("2027-01-02")));
   }
   @Test public void darkAccent() throws Exception { String[][] c = {{"dark", "#000080", "#000000"}, {"light", "#ffffff", "#ffff00"}}; for (int i = 0; i < 2; i++) for (Widgets.Type t : Widgets.Type.values()) png("C" + i + "_" + t, WidgetRender.draw(t.name(), t.w, t.h, 1.5f, j(S).put("mode", c[i][0]).put("acc", c[i][1]).put("acc2", c[i][2]), true, NOW)); }
+  /** 어떤 색 위에서도 글자가 보여야 함 (대비 3 이상). 선명한 초록 위 흰 글자처럼 묻히지 않게 */
+  @Test public void textOnAnyColor() throws Exception {
+    for (int i = 0; i < 4913; i++) { int r = Math.min(255, i % 17 * 16), g = Math.min(255, i / 17 % 17 * 16), b = Math.min(255, i / 289 * 16), c = android.graphics.Color.rgb(r, g, b); double x = android.graphics.Color.luminance(c), y = android.graphics.Color.luminance(WidgetRender.on(c)), k = (Math.max(x, y) + .05) / (Math.min(x, y) + .05); assertTrue(String.format("#%06x 대비 %.2f", c & 0xFFFFFF, k), k >= 3); }
+    JSONObject G = j(S).put("acc", "#1fd11f").put("acc2", "#19c219"); for (Widgets.Type t : new Widgets.Type[]{Widgets.Type.pill, Widgets.Type.flower, Widgets.Type.spend, Widgets.Type.quick}) png("G_" + t, WidgetRender.draw(t.name(), t.w, t.h, 1.5f, G, true, NOW));
+  }
   static Bitmap at(String t, JSONObject d, String day) throws Exception { return WidgetRender.draw(t, Widgets.Type.of(t).w, Widgets.Type.of(t).h, 1.5f, d, true, new SimpleDateFormat("yyyy-MM-dd").parse(day)); }
   /** 앱을 열지 않고 날·달·해가 바뀌어도 오늘 기준으로 다시 계산한 그림과 같아야 함 */
   @Test public void capAndSpendFollowToday() throws Exception {

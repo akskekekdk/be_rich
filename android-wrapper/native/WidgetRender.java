@@ -507,7 +507,8 @@ final class WidgetRender {
         return Color.rgb(Math.round(Color.red(a) * (1 - t) + Color.red(b) * t), Math.round(Color.green(a) * (1 - t) + Color.green(b) * t), Math.round(Color.blue(a) * (1 - t) + Color.blue(b) * t));
     }
 
-    private static int on(int color) { return .299 * Color.red(color) + .587 * Color.green(color) + .114 * Color.blue(color) > 150 ? 0xFF04141A : 0xFFFFFFFF; }
+    /** 색 위의 글자색. 밝은 색이거나 흰 글자의 대비가 3이 안 되면 검게 (앱 화면과 같은 규칙) */
+    static int on(int color) { return .299 * Color.red(color) + .587 * Color.green(color) + .114 * Color.blue(color) > 150 || 1.05 / (lum(color) + .05) < 3 ? 0xFF04141A : 0xFFFFFFFF; }
 
     private String won(double v) { return hide ? "•••••" : NumberFormat.getIntegerInstance(Locale.KOREA).format(Math.round(v)) + "원"; }
 

@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.14';
+const APP_VERSION = '1.7.15';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1098,6 +1098,7 @@ function render(enter) {
   m.classList.toggle('enter', !!enter);
   document.querySelectorAll('#nav button').forEach(b => { const on = b.dataset.view === ({ report: 'dash', log: 'input' }[U.view] || U.view); b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   if (U.view === 'input') updateRemain();
+  if (enter && upState && upState.end && upState.seen) upState = null;
   if (U.view === 'settings') { if (upState) showUp(); wgPreviews(); }
   if (U.view === 'acct') syncAcc();
   if (U.view === 'input') syncSub();
@@ -1147,12 +1148,13 @@ function toCsv() {
   allKeys().forEach(k => { const m = S.months[k], a = agg([k]); rows.push([k, m.salary || 0, m.other || 0, ...S.categories.map(c => a.by[c.id]), a.unalloc, m.memo]); });
   return csvOf(rows);
 }
-let installing = false, upState = null;
-// 내려받는 동안 화면이 다시 그려지거나 다른 탭에 다녀와도 진행 상태와 결과를 보여 줌
-function showUp(o) {
+let installing = false, checking = false, upState = null;
+// 확인하거나 내려받는 동안 화면이 다시 그려지거나 다른 탭에 다녀와도 진행 상태와 결과를 보여 줌
+function showUp(o) { // end: 한 번 보고 나갔다 오면 지울 확인 결과, ready: 받아 둔 새 버전을 적용할 차례
   upState = { ...upState, ...o };
-  const btn = $('#upbtn'); if (!btn) return;
-  btn.disabled = installing; btn.textContent = upState.btn; $('#vmsg').textContent = upState.msg; $('#vbadge').textContent = '업데이트 가능';
+  const btn = $('#upbtn'), u = upState; if (!btn) return;
+  btn.disabled = installing || checking; btn.textContent = u.btn; if (u.msg) $('#vmsg').textContent = u.msg; if (u.badge) $('#vbadge').textContent = u.badge;
+  if (u.ready) btn.dataset.ready = '1'; u.seen = true;
 }
 // 앱을 지웠다 다시 깔아도 남도록 다운로드 폴더에도 백업 파일을 저장 (안드로이드 9 이하는 공유 창이 떠서 앱 안에만 보관)
 let filed = '';
@@ -1165,7 +1167,7 @@ async function autoBackup() {
 }
 async function nativeInstall(v) {
   installing = true; getPlugin();
-  showUp({ btn: '백업 중…', msg: '업데이트 전에 데이터를 자동으로 백업하고 있어요…' });
+  showUp({ btn: '백업 중…', badge: '업데이트 가능', msg: '업데이트 전에 데이터를 자동으로 백업하고 있어요…' });
   let h, msg;
   try {
     const file = await autoBackup();
@@ -1183,38 +1185,35 @@ async function nativeInstall(v) {
   if (U.view !== 'settings') toast(msg);
 }
 async function checkUpdate() {
-  const btn = $('#upbtn'), msg = $('#vmsg'), badge = $('#vbadge');
-  if (btn.dataset.ready) { // 설치 완료된 새 버전 적용
-    btn.disabled = true; btn.textContent = '적용 중…'; snap('업데이트 전');
+  if (upState && upState.ready) { // 설치 완료된 새 버전 적용
+    const btn = $('#upbtn'); btn.disabled = true; btn.textContent = '적용 중…'; snap('업데이트 전');
     const w = swReg && swReg.waiting;
     if (w) { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload()); w.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 4000); }
     else location.reload();
     return;
   }
   if (installing) return toast('새 버전을 이미 내려받는 중이에요');
-  upState = null;
-  btn.disabled = true; btn.textContent = '확인 중…';
+  if (checking) return;
+  const end = o => { checking = false; showUp({ end: true, seen: false, ...o }); };
+  checking = true; upState = null; showUp({ btn: '확인 중…' });
   try {
     if (NATIVE) { // 앱(APK) 안: 최신 릴리스와 비교 후 바로 내려받아 설치 화면 띄우기
       const res = await fetch('https://api.github.com/repos/akskekekdk/be_rich/releases/latest', { cache: 'no-store' });
       if (!res.ok) throw new Error(res.status);
       const rel = await res.json(); if (!rel.tag_name) throw new Error('no tag');
       const v = String(rel.tag_name || '').replace(/^v/, '');
-      if (!newer(v, APP_VERSION)) { msg.textContent = '최신 버전을 사용 중이에요.'; badge.textContent = '최신'; btn.textContent = '업데이트 확인'; btn.disabled = false; return; }
-      badge.textContent = '업데이트 가능';
-      return nativeInstall(v);
+      if (!newer(v, APP_VERSION)) return end({ btn: '업데이트 확인', msg: '최신 버전을 사용 중이에요.', badge: '최신' });
+      checking = false; return nativeInstall(v);
     }
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     const info = await r.json();
     if (swReg) await swReg.update().catch(() => {});
-    if (newer(info.version, APP_VERSION)) {
-      msg.textContent = `새 버전(v${info.version})이 있어요. ${info.notes || ''}`; badge.textContent = '업데이트 가능';
-      if (swReg) { btn.textContent = '내려받는 중…'; if (!await waitWorker(swReg)) { msg.textContent = '새 버전이 아직 배포되는 중이에요. 몇 분 뒤 다시 확인해 주세요.'; btn.textContent = '다시 확인'; btn.disabled = false; return; } }
-      btn.dataset.ready = '1'; btn.textContent = `v${info.version} 업데이트`;
-    } else { msg.textContent = '최신 버전을 사용 중이에요.'; badge.textContent = '최신'; btn.textContent = '업데이트 확인'; }
-  } catch { msg.textContent = '확인하지 못했어요. 인터넷 연결을 확인해 주세요.'; btn.textContent = '다시 확인'; }
-  btn.disabled = false;
+    if (!newer(info.version, APP_VERSION)) return end({ btn: '업데이트 확인', msg: '최신 버전을 사용 중이에요.', badge: '최신' });
+    showUp({ btn: swReg ? '내려받는 중…' : '확인 중…', msg: `새 버전(v${info.version})이 있어요. ${info.notes || ''}`, badge: '업데이트 가능' });
+    if (swReg && !await waitWorker(swReg)) return end({ btn: '다시 확인', msg: '새 버전이 아직 배포되는 중이에요. 몇 분 뒤 다시 확인해 주세요.' });
+    end({ end: false, ready: true, btn: `v${info.version} 업데이트` });
+  } catch { end({ btn: '다시 확인', msg: '확인하지 못했어요. 인터넷 연결을 확인해 주세요.' }); }
 }
 
 /* ───────── 홈 화면 위젯 (안드로이드 앱) ───────── */
