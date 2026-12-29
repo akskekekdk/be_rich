@@ -1,7 +1,8 @@
 'use strict';
-const APP_VERSION = '1.7.25';
+const APP_VERSION = '1.7.26';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const TODL = NATIVE && +(navigator.userAgent.match(/Android (\d+)/) || [])[1] >= 10; // 다운로드 폴더에 바로 저장되는 휴대폰(안드로이드 10 이상)
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -1006,7 +1007,7 @@ function viewSettings() {
   <div class="card"><h2>앱 업데이트</h2>
     <div class="ver"><div><b>v${APP_VERSION}<span class="badge" id="vbadge">현재 버전</span></b><p id="vmsg">새 버전이 있는지 확인하고 바로 적용할 수 있어요.</p></div>
     <button class="btn" id="upbtn" data-act="update">업데이트 확인</button></div>
-    ${NATIVE ? '<p style="color:var(--mut);font-size:12px;margin-top:10px">업데이트를 누르면 데이터가 자동으로 백업돼요. “앱이 설치되지 않음”이 나오면 다운로드 폴더에 berich-auto-backup 파일이 있는지 확인한 뒤 앱을 지우고 최신 APK를 설치해, 아래 ‘백업 불러오기’&#8288;로 되살려 주세요. (서명이 다른 옛 버전에서만 발생해요)</p>' : ''}</div>
+    ${NATIVE ? '<p style="color:var(--mut);font-size:12px;margin-top:10px">' + (TODL ? '업데이트를 누르면 데이터가 자동으로 백업돼요. “앱이 설치되지 않음”이 나오면 다운로드 폴더에 berich-auto-backup 파일이 있는지 확인한 뒤' : '업데이트해도 데이터는 그대로 유지돼요. “앱이 설치되지 않음”이 나오면 아래 ‘백업 내보내기’&#8288;로 파일을 먼저 저장한 뒤') + ' 앱을 지우고 최신 APK를 설치해, 아래 ‘백업 불러오기’&#8288;로 되살려 주세요. (서명이 다른 옛 버전에서만 발생해요)</p>' : ''}</div>
   <div class="card"><h2>테마 · 색상</h2>
     ${seg([['dark', '다크'], ['light', '라이트'], ['auto', '기기 설정']], S.theme.mode, 'tmode')}
     <div style="height:14px"></div>
@@ -1160,8 +1161,8 @@ function showUp(o) { // end: 한 번 보고 나갔다 오면 지울 확인 결�
 let filed = '';
 async function autoBackup() {
   snap('업데이트 전');
-  const data = JSON.stringify(S, null, 1), os = (navigator.userAgent.match(/Android (\d+)/) || [])[1];
-  if (!NATIVE || !(os >= 10)) return false;
+  const data = JSON.stringify(S, null, 1);
+  if (!TODL) return false;
   if (filed === data) return true;
   try { await getPlugin().saveText({ name: `berich-auto-backup-${stamp()}.json`, text: data, mime: 'application/json' }); filed = data; return true; } catch { return false; }
 }
