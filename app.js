@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.21';
+const APP_VERSION = '1.7.22';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1107,7 +1107,7 @@ function render(enter) {
 }
 function countUp(el) {
   if (!el) return; const n = +el.dataset.n, t0 = performance.now();
-  const f = t => { const p = Math.min(1, (t - t0) / 700); el.textContent = won(n * (1 - Math.pow(1 - p, 3))); if (p < 1 && el.isConnected) requestAnimationFrame(f); };
+  const f = t => { const p = Math.max(0, Math.min(1, (t - t0) / 700)); /* 휴대폰이 바쁘면 t가 t0보다 앞서서 음수 금액이 번쩍임 */ el.textContent = won(n * (1 - Math.pow(1 - p, 3))); if (p < 1 && el.isConnected) requestAnimationFrame(f); };
   requestAnimationFrame(f);
 }
 let lastW = innerWidth;
