@@ -1,4 +1,4 @@
-// 기능 목록(A1~K64, J19)을 하나씩 확인하는 검사. 날짜·금액·화면 크기를 번호(seed)로 바꿔 가며 돌림
+// 기능 목록(A1~K65)을 하나씩 확인하는 검사. 날짜·금액·화면 크기를 번호(seed)로 바꿔 가며 돌림
 // 사용: node tests/features.js . <번호> [A1,B2,…] [환경]   환경: tab=다른 탭도 켜 둠, touch=휴대폰, ny=뉴욕(서머타임), app=안드로이드 앱, hide=금액 가림, light=라이트  결과: "A1 PASS" / "A1 FAIL → 이유"
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const root = process.argv[2] || '.', seed = +(process.argv[3] || 1), only = (process.argv[4] || '').split(',').filter(Boolean), env = process.argv[5] || '';
@@ -677,6 +677,9 @@ F('F14', '예측: 더 모으면 얼마나 늘어나는지', () => base({ account
   const f = m => { let v = 2e7; for (let i = 0; i < y * 12; i++) v += v * r / 1200 + m; return v; }, a = f(mo), b = f(mo + ad), t = await p.$$eval('.pj>div', q => q.map(e => [e.querySelector('b').textContent, e.querySelector('em .amt').textContent])); return all(near(t[0][0], a), near(t[0][1], a - 2e7 - mo * y * 12), near(t[1][0], b), near(t[1][1], b - a)); });
 F('K64', '아래 메뉴는 지금 탭 하나만 켜지고 화면 읽어주기에도 전달됨', () => base({}), async p => { const o = [], on = () => p.$$eval('#nav button', a => [a.filter(b => b.classList.contains('on')).map(b => b.dataset.view), a.filter(b => b.getAttribute('aria-current') === 'page').map(b => b.dataset.view), a.filter(b => b.hasAttribute('aria-current')).length]); for (const v of await p.$$eval('#nav button', a => a.map(b => b.dataset.view))) { await nav(p, v); o.push(eq(await on(), [[v], [v], 1])); }
   /* 메뉴에 없는 화면은 그 화면을 연 탭이 켜짐 */ for (const [v, w] of [['report', 'dash'], ['log', 'input']]) { await p.evaluate(v => { U.view = v; render(); }, v); o.push(eq(await on(), [[w], [w], 1])); } return all(...o); });
+F('K65', '글자를 하나씩 쳐도 띄어쓰기가 그대로 들어가고, 줄·단추는 스페이스나 엔터로 한 번만 눌림', (R, d) => base({ log: [{ id: 'x1', d, c: 'living', a: 5000, m: '점심' }], accounts: [acc('A', 1e6)] }), async (p, x) => { const o = []; await openLog(p); await p.focus('[data-log=m]'); await p.keyboard.type(' 김밥 두 줄 '); o.push(eq(await p.inputValue('[data-log=m]'), ' 김밥 두 줄 '));
+  await p.fill('[data-log=m]', ''); for (const [i, k] of [' ', 'Enter'].entries()) { const row = p.locator('#main [data-act=editlog]').first(); await row.focus(); await p.keyboard.press(k); o.push(eq([k, await p.inputValue('[data-log=m]'), await p.inputValue('[data-log=a]')], [k, '점심', '5,000'])); await act(p, 'cancellog'); }
+  await nav(p, 'acct'); await act(p, 'newacc'); await p.focus('[data-acc=name]'); await p.keyboard.type('비상금 통장'); o.push(eq(await p.inputValue('[data-acc=name]'), '비상금 통장')); await p.fill('[data-acc=bank]', '국민'); await p.fill('[data-acc=balance]', '1000'); await p.focus('#main [data-act=saveacc]'); await p.keyboard.press(x.R(2) ? ' ' : 'Enter'); o.push(eq((await st(p)).accounts.map(a => a.name), ['통장A', '비상금 통장'])); return all(...o); });
 
 // 어느 기능을 쓴 뒤에든 지켜야 할 것: 모든 화면에 이상한 값·가로 넘침 없음, 껐다 켜도(다른 탭에서도) 데이터가 같음
 // 그 환경에는 없는 기능 (기본 환경에서는 늘 확인): 휴대폰 엔터는 K13, 앱 업데이트는 I11~I14·K50, 앱 여백은 J7 기본 환경에서 봄, 앱에는 탭이 하나뿐(K54)
