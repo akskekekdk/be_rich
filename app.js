@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '1.7.15';
+const APP_VERSION = '1.7.16';
 const KEY = 'berich.v1';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const $ = (s, r = document) => r.querySelector(s);
@@ -1184,6 +1184,12 @@ async function nativeInstall(v) {
   showUp({ btn: '업데이트 확인', msg });
   if (U.view !== 'settings') toast(msg);
 }
+// 서버가 대답 없이 멈춰도 '확인 중…'에 묶이지 않게 기다리는 시간을 정해 둠
+const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, null))]);
+async function getJson(url) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+  try { const r = await fetch(url, { cache: 'no-store', signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); }
+}
 async function checkUpdate() {
   if (upState && upState.ready) { // 설치 완료된 새 버전 적용
     const btn = $('#upbtn'); btn.disabled = true; btn.textContent = '적용 중…'; snap('업데이트 전');
@@ -1198,20 +1204,16 @@ async function checkUpdate() {
   checking = true; upState = null; showUp({ btn: '확인 중…' });
   try {
     if (NATIVE) { // 앱(APK) 안: 최신 릴리스와 비교 후 바로 내려받아 설치 화면 띄우기
-      const res = await fetch('https://api.github.com/repos/akskekekdk/be_rich/releases/latest', { cache: 'no-store' });
-      if (!res.ok) throw new Error(res.status);
-      const rel = await res.json(); if (!rel.tag_name) throw new Error('no tag');
+      const rel = await getJson('https://api.github.com/repos/akskekekdk/be_rich/releases/latest'); if (!rel.tag_name) throw new Error('no tag');
       const v = String(rel.tag_name || '').replace(/^v/, '');
       if (!newer(v, APP_VERSION)) return end({ btn: '업데이트 확인', msg: '최신 버전을 사용 중이에요.', badge: '최신' });
       checking = false; return nativeInstall(v);
     }
-    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) throw new Error(r.status);
-    const info = await r.json();
-    if (swReg) await swReg.update().catch(() => {});
+    const info = await getJson('version.json?t=' + Date.now());
+    if (swReg) await within(swReg.update().catch(() => {}), 20000);
     if (!newer(info.version, APP_VERSION)) return end({ btn: '업데이트 확인', msg: '최신 버전을 사용 중이에요.', badge: '최신' });
     showUp({ btn: swReg ? '내려받는 중…' : '확인 중…', msg: `새 버전(v${info.version})이 있어요. ${info.notes || ''}`, badge: '업데이트 가능' });
-    if (swReg && !await waitWorker(swReg)) return end({ btn: '다시 확인', msg: '새 버전이 아직 배포되는 중이에요. 몇 분 뒤 다시 확인해 주세요.' });
+    if (swReg && !await within(waitWorker(swReg), 60000)) return end({ btn: '다시 확인', msg: '새 버전이 아직 배포되는 중이에요. 몇 분 뒤 다시 확인해 주세요.' });
     end({ end: false, ready: true, btn: `v${info.version} 업데이트` });
   } catch { end({ btn: '다시 확인', msg: '확인하지 못했어요. 인터넷 연결을 확인해 주세요.' }); }
 }
