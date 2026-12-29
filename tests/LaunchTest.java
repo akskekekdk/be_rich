@@ -39,4 +39,23 @@ public class LaunchTest {
     ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class, widget("log")).create(new Bundle()); c.newIntent(widget("assets")); assertEquals(Arrays.asList("assets"), views(c.get()));
     c = Robolectric.buildActivity(MainActivity.class, ntf("acct")).create(new Bundle()); c.newIntent(widget("perk")); assertEquals(Arrays.asList("perk"), views(c.get()));
   }
+  /** 안드로이드 15부터: 화면이 시스템 막대·키보드 밑으로 깔리지 않게 예전 방식을 씀 (깔리면 키보드가 적는 칸을 덮음) */
+  @Test @Config(sdk = 35) public void keyboardAndBarsDoNotCoverApp() {
+    android.util.TypedValue v = new android.util.TypedValue(); MainActivity a = open(new Intent(Intent.ACTION_MAIN), null); assertEquals("목표 버전", 35, a.getApplicationInfo().targetSdkVersion);
+    assertTrue(a.getTheme().resolveAttribute(android.R.attr.windowOptOutEdgeToEdgeEnforcement, v, true) && v.data != 0); assertEquals("시스템 막대만큼 비켜야 함", 0, a.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+  }
+  /** 휴대폰이 밝은 모드여도 아래 단추 줄은 검은 바탕에 흰 단추 */
+  @Test @Config(sdk = {28, 30, 34, 35}, qualifiers = "notnight") public void systemButtonsStayVisible() {
+    android.view.Window w = open(new Intent(Intent.ACTION_MAIN), null).getWindow(); assertEquals(android.graphics.Color.BLACK, w.getNavigationBarColor()); assertFalse(androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView()).isAppearanceLightNavigationBars());
+  }
+  /** 키보드가 올라오면 그 높이만큼 앱 화면을 줄이고, 내려가면 되돌림. 웹 화면에는 이미 줄인 만큼을 다시 알리지 않음 (두 번 줄면 안 됨) */
+  @Test @Config(sdk = {30, 34, 35}) public void keyboardShrinksApp() {
+    MainActivity a = open(new Intent(Intent.ACTION_MAIN), null); android.view.View web = a.getBridge().getWebView(), box = (android.view.View) web.getParent(); List<androidx.core.view.WindowInsetsCompat> got = new ArrayList<>();
+    androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(web, (v, in) -> { got.add(in); return in; }); int bars = androidx.core.view.WindowInsetsCompat.Type.systemBars(), ime = androidx.core.view.WindowInsetsCompat.Type.ime();
+    for (int[] k : new int[][]{{600, 600, 0, 0}, {0, 0, 0, 90}, {550, 550, 0, 0}, {60, 60, 0, 30}}) {
+      androidx.core.view.ViewCompat.dispatchApplyWindowInsets(box, new androidx.core.view.WindowInsetsCompat.Builder().setInsets(bars, androidx.core.graphics.Insets.of(0, 48, 0, 90)).setInsets(ime, androidx.core.graphics.Insets.of(0, 0, 0, k[0])).build());
+      assertEquals("줄인 높이", k[1], box.getPaddingBottom()); assertEquals(0, box.getPaddingTop()); androidx.core.view.WindowInsetsCompat w = got.get(got.size() - 1); assertEquals("웹 화면에 남은 키보드", k[2], w.getInsets(ime).bottom); assertEquals("위쪽 여백은 그대로", 48, w.getInsets(bars).top); assertEquals("아래 막대", k[3], w.getInsets(bars).bottom);
+    }
+    assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, a.getWindow().getAttributes().softInputMode & android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST);
+  }
 }

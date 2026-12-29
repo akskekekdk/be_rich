@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 밝은 모드: 밝은 그림만 보임 (0 보임, 2 숨김) -->
+<resources>
+    <integer name="widget_day">0</integer>
+    <integer name="widget_night">2</integer>
+</resources>

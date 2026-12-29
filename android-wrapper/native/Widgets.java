@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.widget.RemoteViews;
 import java.util.Date;
 import org.json.JSONObject;
@@ -58,19 +59,32 @@ public final class Widgets {
 
     static Bitmap bitmap(Context x, Type t, JSONObject d, float w, float h, float density) {
         boolean night = (x.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        float dens = (float) Math.min(density, Math.sqrt(600000 / (w * h))); // 위젯 그림 용량 한도를 넘지 않게 제한
+        return bitmap(t, d, w, h, density, night, 600000);
+    }
+
+    private static Bitmap bitmap(Type t, JSONObject d, float w, float h, float density, boolean night, double px) {
+        float dens = (float) Math.min(density, Math.sqrt(px / (w * h))); // 위젯 그림 용량 한도를 넘지 않게 제한
         return WidgetRender.draw(t.name(), w, h, dens, d, night, new Date());
     }
 
     private static RemoteViews view(Context x, Type t, JSONObject d, int w, int h) {
-        boolean quick = t == Type.quick;
+        boolean quick = t == Type.quick, auto = d == null || d.optString("mode", "dark").equals("auto");
+        DisplayMetrics s = x.getResources().getDisplayMetrics();
+        // 위젯 하나의 그림은 모두 합쳐 화면의 1.5배까지만 됨. 세로·가로로 두 장, 자동 모드면 밝은 것·어두운 것까지 네 장
+        double px = Math.min(600000, s.widthPixels * (double) s.heightPixels * 1.35 / (auto ? 4 : 2));
         RemoteViews v = new RemoteViews(x.getPackageName(), quick ? R.layout.widget_quick : R.layout.widget_image);
-        v.setImageViewBitmap(R.id.widget_img, bitmap(x, t, d, w, h, x.getResources().getDisplayMetrics().density));
+        // 앱이 꺼져 있어도 휴대폰이 어두운 모드로 바뀌면 바로 따라가게 두 장을 함께 넣음
+        Bitmap day = bitmap(t, d, w, h, s.density, false, px);
+        v.setImageViewBitmap(R.id.widget_img, day);
+        v.setImageViewBitmap(R.id.widget_img_night, auto ? bitmap(t, d, w, h, s.density, true, px) : day);
         if (quick) {
             v.setOnClickPendingIntent(R.id.widget_a, open(x, "input"));
             v.setOnClickPendingIntent(R.id.widget_b, open(x, "acct"));
             v.setOnClickPendingIntent(R.id.widget_c, open(x, "assets"));
-        } else v.setOnClickPendingIntent(R.id.widget_img, open(x, t.view));
+        } else {
+            v.setOnClickPendingIntent(R.id.widget_img, open(x, t.view));
+            v.setOnClickPendingIntent(R.id.widget_img_night, open(x, t.view));
+        }
         return v;
     }
 

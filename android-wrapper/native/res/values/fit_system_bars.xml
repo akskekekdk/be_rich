@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 안드로이드 15 이상에서만 쓰임. 그보다 낮은 버전은 원래 이렇게 동작함 -->
+    <style name="FitSystemBars">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>
+    </style>
+</resources>
